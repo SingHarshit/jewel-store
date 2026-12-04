@@ -2639,7 +2639,7 @@ function ImageUrlFieldWithPreview({
                 Could not load image from this URL. Verify it is a direct, publicly accessible HTTPS image link (e.g. from <code style={{ color: '#F3F1EC' }}>res.cloudinary.com</code>).
               </div>
             )}
-            <div className="truncate mt-1" style={{ fontSize: '0.56rem', color: ADMIN_STONE }}>
+            <div className="break-all mt-1" style={{ fontSize: '0.56rem', color: ADMIN_STONE }}>
               {trimmed}
             </div>
           </div>
