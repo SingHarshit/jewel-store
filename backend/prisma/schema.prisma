@@ -115,6 +115,7 @@ model BaseProduct {
   imagePlaceholderColor String        @default("#EAEAEA")
   studioImageUrl        String?
   lifestyleImageUrl     String?
+  galleryImages         String[]      @default([])
   tags                  String[]      @default([])
   isNew                 Boolean       @default(false)
   isBestseller          Boolean       @default(false)

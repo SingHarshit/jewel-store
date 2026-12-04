@@ -123,7 +123,7 @@ export default function CheckoutModal() {
         {
           key: razorpayKeyId,
           amount: amountInCents,
-          currency: currency === 'AUD' ? 'AUD' : 'USD',
+          currency: currency || 'INR',
           name: 'HELIORA ATELIER',
           description: `Order ${checkoutRes.orderNumber} - Bespoke Commission`,
           order_id: razorpayOrderId,
@@ -282,10 +282,10 @@ export default function CheckoutModal() {
                       COMPLIMENTARY RING SIZING KIT PROMO
                     </p>
                     <p className="text-base font-serif text-[#FAF9F5] font-light">
-                      $19 Sizing Kit Credit Voucher Unlocked
+                      {formatPrice(19, currency)} Sizing Kit Credit Voucher Unlocked
                     </p>
                     <p className="text-xs text-stone-300 mt-1">
-                      As promised, your $19 sizing kit fee is fully redeemable on your next bespoke ring order.
+                      As promised, your {formatPrice(19, currency)} sizing kit fee is fully redeemable on your next bespoke ring order.
                     </p>
                     <div className="mt-3 flex items-center gap-2">
                       <div className="flex-1 bg-black/40 border border-[#C5A880]/50 px-3 py-2 font-mono text-sm tracking-widest text-[#C5A880]">
@@ -544,7 +544,7 @@ export default function CheckoutModal() {
                                 {appliedVoucherCode}
                               </p>
                               <p className="text-[0.65rem] text-emerald-600">
-                                $19.00 credit applied to commission
+                                {formatPrice(19, currency)} credit applied to commission
                               </p>
                             </div>
                           </div>
@@ -579,14 +579,14 @@ export default function CheckoutModal() {
                       {!isVoucherApplied && (authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode) && !(authUser?.sizingKitRedeemed || user.sizingKitRedeemed) && (
                         <div className="mt-2 p-2 bg-[#C5A880]/10 border border-[#C5A880]/30 text-xs flex items-center justify-between">
                           <span className="text-[0.7rem] text-[#141413]">
-                            Available $19 Credit: <strong>{authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode}</strong>
+                            Available {formatPrice(19, currency)} Credit: <strong>{authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode}</strong>
                           </span>
                           <button
                             type="button"
                             onClick={() => applyVoucher(authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode)}
                             className="text-[0.65rem] font-mono uppercase text-[#C5A880] hover:underline font-bold"
                           >
-                            Apply $19
+                            Apply {formatPrice(19, currency)}
                           </button>
                         </div>
                       )}
@@ -601,7 +601,7 @@ export default function CheckoutModal() {
                       {isVoucherApplied && (
                         <div className="flex justify-between text-emerald-700 font-medium">
                           <span>Sizing Kit Credit Applied</span>
-                          <span className="font-mono">-$19.00</span>
+                          <span className="font-mono">-{formatPrice(19, currency)}</span>
                         </div>
                       )}
                       <div className="flex justify-between text-stone-600">

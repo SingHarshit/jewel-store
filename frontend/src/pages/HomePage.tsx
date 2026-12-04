@@ -279,13 +279,13 @@ export default function HomePage() {
                   style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
                 >
                   <div
-                    className="aspect-square flex items-center justify-center overflow-hidden"
-                    style={{ backgroundColor: product.imagePlaceholderColor + '18' }}
+                    className="aspect-square flex items-center justify-center overflow-hidden p-2"
+                    style={{ backgroundColor: getPrimaryProductImage(product) ? '#FFFFFF' : product.imagePlaceholderColor + '18' }}
                   >
                     <ProductImage
                       src={getPrimaryProductImage(product)}
                       alt={product.name}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
                       fallback={
                         <div
                           className="w-24 h-24 rounded-full transition-transform group-hover:scale-110"

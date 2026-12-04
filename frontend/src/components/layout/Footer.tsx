@@ -85,8 +85,8 @@ export default function Footer() {
           style={{ borderColor: 'rgba(255,255,255,0.08)' }}
         >
           <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em' }}>
-            © {new Date().getFullYear()} Heliora Pty Ltd. All rights reserved. ABN 00 000 000 000.
-            All prices in AUD unless otherwise indicated.
+            © {new Date().getFullYear()} Heliora. All rights reserved.
+            All prices in INR (₹) unless otherwise indicated.
           </p>
           <div className="flex gap-6">
             {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map((label) => (

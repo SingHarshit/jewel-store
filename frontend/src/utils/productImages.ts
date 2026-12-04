@@ -1,31 +1,51 @@
 import type { JewelryProduct } from '../types/jewelry';
 
 /**
- * Returns the primary storefront image URL for a product,
- * falling back from studioImageUrl to lifestyleImageUrl.
+ * Returns the ordered, deduplicated list of non-empty image URLs for a product.
  */
-export function getPrimaryProductImage(
-  product?: Pick<JewelryProduct, 'studioImageUrl' | 'lifestyleImageUrl'> | null
-): string | undefined {
-  const studio = product?.studioImageUrl?.trim();
-  if (studio) return studio;
-  const lifestyle = product?.lifestyleImageUrl?.trim();
-  if (lifestyle) return lifestyle;
-  return undefined;
+export function getProductGalleryUrls(
+  product?: Pick<JewelryProduct, 'galleryImages' | 'studioImageUrl' | 'lifestyleImageUrl'> | null
+): string[] {
+  if (!product) return [];
+  const seen = new Set<string>();
+  const urls: string[] = [];
+
+  const pushUrl = (raw?: string | null) => {
+    const trimmed = raw?.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    urls.push(trimmed);
+  };
+
+  if (Array.isArray(product.galleryImages)) {
+    for (const u of product.galleryImages) pushUrl(u);
+  }
+  pushUrl(product.studioImageUrl);
+  pushUrl(product.lifestyleImageUrl);
+
+  return urls;
 }
 
 /**
- * Returns all valid non-empty image URLs for a product gallery.
+ * Returns the primary storefront image URL for a product.
+ */
+export function getPrimaryProductImage(
+  product?: Pick<JewelryProduct, 'galleryImages' | 'studioImageUrl' | 'lifestyleImageUrl'> | null
+): string | undefined {
+  return getProductGalleryUrls(product)[0];
+}
+
+/**
+ * Returns all valid non-empty image URLs with display labels for a product gallery.
  */
 export function getProductGalleryImages(
-  product?: Pick<JewelryProduct, 'studioImageUrl' | 'lifestyleImageUrl'> | null
+  product?: Pick<JewelryProduct, 'galleryImages' | 'studioImageUrl' | 'lifestyleImageUrl'> | null
 ): { label: string; url: string }[] {
-  const result: { label: string; url: string }[] = [];
-  const studio = product?.studioImageUrl?.trim();
-  const lifestyle = product?.lifestyleImageUrl?.trim();
-  if (studio) result.push({ label: 'Studio Photo', url: studio });
-  if (lifestyle && lifestyle !== studio) result.push({ label: 'Lifestyle Photo', url: lifestyle });
-  return result;
+  const urls = getProductGalleryUrls(product);
+  return urls.map((url, idx) => ({
+    label: idx === 0 ? 'Photo 1' : `Photo ${idx + 1}`,
+    url,
+  }));
 }
 
 /**
@@ -50,7 +70,7 @@ export function inspectImageUrl(rawUrl: string): {
     const parsed = new URL(trimmed);
     if (
       parsed.hostname === 'cloudinary.com' ||
-      parsed.hostname.endsWith('.cloudinary.com') && parsed.hostname !== 'res.cloudinary.com'
+      (parsed.hostname.endsWith('.cloudinary.com') && parsed.hostname !== 'res.cloudinary.com')
     ) {
       return {
         validFormat: true,

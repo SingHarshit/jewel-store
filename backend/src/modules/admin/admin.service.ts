@@ -5,6 +5,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import {
   generateCategoryCode,
   normalizeCustomOptions,
+  normalizeGalleryImages,
   serializeCategory,
   serializeProduct,
   slugify
@@ -293,6 +294,20 @@ export const adminService = {
         ? Number(data.price)
         : Number(data.baseCraftsmanshipFee ?? 0);
 
+    const galleryImages = normalizeGalleryImages(
+      data.galleryImages,
+      data.studioImageUrl,
+      data.lifestyleImageUrl
+    );
+    const studioImageUrl =
+      data.studioImageUrl !== undefined
+        ? data.studioImageUrl?.trim() || (galleryImages[0] ?? null)
+        : galleryImages[0] ?? null;
+    const lifestyleImageUrl =
+      data.lifestyleImageUrl !== undefined
+        ? data.lifestyleImageUrl?.trim() || (galleryImages[1] ?? null)
+        : galleryImages[1] ?? null;
+
     const created = await prisma.baseProduct.create({
       data: {
         slug,
@@ -360,8 +375,9 @@ export const adminService = {
           ? normalizeCustomOptions(data.customOptions)
           : []) as unknown as Prisma.InputJsonValue,
         imagePlaceholderColor: data.imagePlaceholderColor ?? '#C5A880',
-        studioImageUrl: data.studioImageUrl?.trim() || null,
-        lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null,
+        studioImageUrl,
+        lifestyleImageUrl,
+        galleryImages,
         tags: data.tags ?? [],
         isActive: data.isActive !== undefined ? data.isActive : true,
         isBestseller: data.isBestseller ?? false,
@@ -405,6 +421,11 @@ export const adminService = {
       }
     }
 
+    const nextGalleryImages =
+      data.galleryImages !== undefined
+        ? normalizeGalleryImages(data.galleryImages)
+        : undefined;
+
     const updated = await prisma.baseProduct.update({
       where: { id: product.id },
       data: {
@@ -436,8 +457,22 @@ export const adminService = {
           ? { customOptions: normalizeCustomOptions(data.customOptions) as unknown as Prisma.InputJsonValue }
           : {}),
         ...(data.imagePlaceholderColor !== undefined ? { imagePlaceholderColor: data.imagePlaceholderColor } : {}),
-        ...(data.studioImageUrl !== undefined ? { studioImageUrl: data.studioImageUrl?.trim() || null } : {}),
-        ...(data.lifestyleImageUrl !== undefined ? { lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null } : {}),
+        ...(nextGalleryImages !== undefined
+          ? {
+              galleryImages: nextGalleryImages,
+              studioImageUrl:
+                data.studioImageUrl !== undefined
+                  ? data.studioImageUrl?.trim() || null
+                  : nextGalleryImages[0] ?? null,
+              lifestyleImageUrl:
+                data.lifestyleImageUrl !== undefined
+                  ? data.lifestyleImageUrl?.trim() || null
+                  : nextGalleryImages[1] ?? null
+            }
+          : {
+              ...(data.studioImageUrl !== undefined ? { studioImageUrl: data.studioImageUrl?.trim() || null } : {}),
+              ...(data.lifestyleImageUrl !== undefined ? { lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null } : {})
+            }),
         ...(data.tags !== undefined ? { tags: data.tags } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         ...(data.isBestseller !== undefined ? { isBestseller: data.isBestseller } : {}),

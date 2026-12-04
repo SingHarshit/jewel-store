@@ -10,7 +10,7 @@ interface ProductImageProps {
 export default function ProductImage({
   src,
   alt,
-  className = 'w-full h-full object-cover',
+  className = 'w-full h-full object-contain',
   fallback,
 }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);

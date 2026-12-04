@@ -33,7 +33,7 @@ export type AuthModalView = 'login' | 'register' | 'forgot-password' | 'magic-ot
 
 const DEFAULT_CMS_SETTINGS: CmsSettings = {
   announcementBarVisible: true,
-  announcementBarText: 'SHOP THE HELIORA SIZING KIT · ONLY $19 + FREE SHIPPING (REDEEMABLE CREDIT)',
+  announcementBarText: 'SHOP THE HELIORA SIZING KIT · ONLY ₹19 + FREE SHIPPING (REDEEMABLE CREDIT)',
   sizingKitPrice: 19,
   heroHeadline: 'Helioraelan',
   heroSubheadline: 'Made with Art, Worn with Grace. Bespoke fine jewellery, configured by you.',
@@ -186,7 +186,7 @@ export const useJewelryStore = create<JewelryStore>()(
       // ── UI ─────────────────────────────────────────────────────
       isCartOpen: false,
       isSearchOpen: false,
-      currency: 'USD',
+      currency: 'INR',
       activeAccountTab: 'designs',
 
       // ── Auth ───────────────────────────────────────────────────
@@ -712,6 +712,16 @@ export const useJewelryStore = create<JewelryStore>()(
     }),
     {
       name: 'heirest-store',
+      version: 2,
+      migrate: (persistedState: any, version: number) => {
+        if (persistedState && version < 2) {
+          return {
+            ...persistedState,
+            currency: 'INR',
+          };
+        }
+        return persistedState;
+      },
       partialize: (state) => ({
         cart: state.cart,
         savedDesigns: state.savedDesigns,

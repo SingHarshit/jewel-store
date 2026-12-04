@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ShoppingBag, Bookmark, Info, X, Check, Plus, Minus, PackageCheck, AlertCircle } from 'lucide-react';
+import { ShoppingBag, Bookmark, Info, X, Check, Plus, Minus, PackageCheck, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import JewelryViewport from '../components/configurator/JewelryViewport';
 import ProductImage from '../components/common/ProductImage';
@@ -134,10 +134,10 @@ function SizingKitModal({ onClose, onAddToCart }: { onClose: () => void; onAddTo
         </h3>
         <p className="text-sm mt-3 mb-6 leading-relaxed" style={{ color: 'var(--color-stone)' }}>
           Our precision aluminium sizer set includes 12 half-size rings from D to T (UK sizing).
-          The $19 is fully redeemable as a store credit on any ring purchase — essentially free.
+          The ₹19 is fully redeemable as a store credit on any ring purchase — essentially free.
         </p>
         <ul className="space-y-2 mb-6">
-          {['12 precision half-sizes (D–T UK)', 'Comfortable aluminium', '$19 fully redeemable as credit', 'Free standard shipping'].map((item) => (
+          {['12 precision half-sizes (D–T UK)', 'Comfortable aluminium', '₹19 fully redeemable as credit', 'Free standard shipping'].map((item) => (
             <li key={item} className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-espresso)' }}>
               <Check size={14} style={{ color: 'var(--color-champagne)' }} />
               {item}
@@ -149,7 +149,7 @@ function SizingKitModal({ onClose, onAddToCart }: { onClose: () => void; onAddTo
           className="w-full py-3 text-[0.7rem] tracking-widest uppercase font-mono"
           style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
         >
-          Add Sizing Kit — $19
+          Add Sizing Kit — ₹19
         </button>
       </motion.div>
     </div>
@@ -334,68 +334,17 @@ export default function ConfiguratorPage() {
         </nav>
 
         <div className="grid lg:grid-cols-2 gap-8 xl:gap-14">
-          {/* Left: Product visual / gallery */}
-          <div>
-            <div
-              className="aspect-square flex items-center justify-center overflow-hidden border relative"
-              style={{
-                backgroundColor: product.imagePlaceholderColor + '18',
-                borderColor: 'var(--color-hairline)',
-              }}
-            >
-              <ProductImage
-                src={galleryImages[activeImageIdx]?.url ?? galleryImages[0]?.url}
-                alt={product.name}
-                className="w-full h-full object-cover"
-                fallback={
-                  <div className="flex flex-col items-center gap-4 p-8 text-center">
-                    <div
-                      className="w-36 h-36 rounded-full"
-                      style={{ backgroundColor: product.imagePlaceholderColor + '55' }}
-                    />
-                    <span className="section-label" style={{ color: 'var(--color-stone)' }}>
-                      {categoryName}
-                    </span>
-                  </div>
-                }
-              />
-
-              <div className="absolute top-4 left-4 flex gap-2">
-                {product.isNew && (
-                  <span className="sku-badge" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)', borderColor: 'var(--color-espresso)' }}>
-                    New
-                  </span>
-                )}
-                {product.isBestseller && (
-                  <span className="sku-badge" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}>
-                    Bestseller
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {galleryImages.length > 1 && (
-              <div className="flex gap-3 mt-3">
-                {galleryImages.map((img, idx) => (
-                  <button
-                    key={`${img.url}-${idx}`}
-                    onClick={() => setActiveImageIdx(idx)}
-                    className="w-20 h-20 border overflow-hidden transition-all"
-                    style={{
-                      borderColor: activeImageIdx === idx ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                    }}
-                  >
-                    <ProductImage
-                      src={img.url}
-                      alt={`${product.name} ${img.label}`}
-                      className="w-full h-full object-cover"
-                      fallback={<div className="w-full h-full" style={{ backgroundColor: product.imagePlaceholderColor + '35' }} />}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* Left: Flipkart-style multi-image gallery (fit-to-page, uncropped) */}
+          <FlipkartProductGallery
+            images={galleryImages}
+            activeIdx={activeImageIdx}
+            onSelectIdx={setActiveImageIdx}
+            productName={product.name}
+            categoryName={categoryName}
+            placeholderColor={product.imagePlaceholderColor}
+            isNew={product.isNew}
+            isBestseller={product.isBestseller}
+          />
 
           {/* Right: Product Details & Add to Bag */}
           <div className="space-y-6">
@@ -603,22 +552,23 @@ export default function ConfiguratorPage() {
           )}
 
           {galleryImages.length > 0 && configurableMediaMode === 'photo' ? (
-            <div
-              className="aspect-square w-full overflow-hidden border relative flex items-center justify-center"
-              style={{
-                backgroundColor: product.imagePlaceholderColor + '18',
-                borderColor: 'var(--color-hairline)',
-              }}
-            >
-              <ProductImage
-                src={galleryImages[activeImageIdx]?.url ?? galleryImages[0]?.url}
-                alt={product.name}
-                className="w-full h-full object-cover"
-                fallback={
-                  <JewelryViewport config={config} viewMode={viewMode} onViewModeChange={(m) => { setViewMode(m); setConfigurableMediaMode('live'); }} />
-                }
-              />
-            </div>
+            <FlipkartProductGallery
+              images={galleryImages}
+              activeIdx={activeImageIdx}
+              onSelectIdx={setActiveImageIdx}
+              productName={product.name}
+              categoryName={categoryName}
+              placeholderColor={product.imagePlaceholderColor}
+              isNew={product.isNew}
+              isBestseller={product.isBestseller}
+              fallbackNode={
+                <JewelryViewport
+                  config={config}
+                  viewMode={viewMode}
+                  onViewModeChange={(m) => { setViewMode(m); setConfigurableMediaMode('live'); }}
+                />
+              }
+            />
           ) : (
             <JewelryViewport config={config} viewMode={viewMode} onViewModeChange={setViewMode} />
           )}
@@ -860,7 +810,7 @@ export default function ConfiguratorPage() {
                 style={{ color: 'var(--color-champagne)' }}
               >
                 <Info size={12} />
-                Find Your Size — $19 Sizing Kit (redeemable)
+                Find Your Size — ₹19 Sizing Kit (redeemable)
               </button>
             </ConfigSection>
           )}
@@ -998,6 +948,138 @@ export default function ConfiguratorPage() {
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+// ─── Flipkart-style Multi-Image Product Gallery (fit-to-page) ──
+function FlipkartProductGallery({
+  images,
+  activeIdx,
+  onSelectIdx,
+  productName,
+  categoryName,
+  placeholderColor,
+  isNew,
+  isBestseller,
+  fallbackNode,
+}: {
+  images: { label: string; url: string }[];
+  activeIdx: number;
+  onSelectIdx: (idx: number) => void;
+  productName: string;
+  categoryName: string;
+  placeholderColor: string;
+  isNew?: boolean;
+  isBestseller?: boolean;
+  fallbackNode?: React.ReactNode;
+}) {
+  const safeIdx = activeIdx < images.length ? activeIdx : 0;
+  const activeUrl = images[safeIdx]?.url;
+
+  return (
+    <div className="flex flex-col-reverse sm:flex-row gap-3">
+      {/* Thumbnail rail (vertical on desktop, horizontal on mobile) */}
+      {images.length > 1 && (
+        <div className="flex sm:flex-col gap-2 overflow-x-auto sm:overflow-y-auto sm:max-h-[480px] flex-shrink-0 pb-1 sm:pb-0">
+          {images.map((img, idx) => {
+            const isActive = safeIdx === idx;
+            return (
+              <button
+                key={`${img.url}-${idx}`}
+                type="button"
+                onClick={() => onSelectIdx(idx)}
+                onMouseEnter={() => onSelectIdx(idx)}
+                className="w-16 h-16 flex-shrink-0 border p-1 bg-white transition-all flex items-center justify-center"
+                style={{
+                  borderColor: isActive ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                  boxShadow: isActive ? '0 0 0 1px var(--color-espresso)' : 'none',
+                }}
+                aria-label={`View ${img.label}`}
+              >
+                <ProductImage
+                  src={img.url}
+                  alt={`${productName} ${img.label}`}
+                  className="w-full h-full object-contain"
+                  fallback={<div className="w-full h-full" style={{ backgroundColor: placeholderColor + '35' }} />}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Main uncropped fit-to-page image container */}
+      <div
+        className="flex-1 aspect-square flex items-center justify-center overflow-hidden border relative p-3"
+        style={{
+          backgroundColor: activeUrl ? '#FFFFFF' : placeholderColor + '18',
+          borderColor: 'var(--color-hairline)',
+        }}
+      >
+        <ProductImage
+          src={activeUrl}
+          alt={productName}
+          className="w-full h-full object-contain"
+          fallback={
+            fallbackNode ?? (
+              <div className="flex flex-col items-center gap-4 p-8 text-center">
+                <div
+                  className="w-36 h-36 rounded-full"
+                  style={{ backgroundColor: placeholderColor + '55' }}
+                />
+                <span className="section-label" style={{ color: 'var(--color-stone)' }}>
+                  {categoryName}
+                </span>
+              </div>
+            )
+          }
+        />
+
+        {/* Badges */}
+        <div className="absolute top-3 left-3 flex gap-2">
+          {isNew && (
+            <span className="sku-badge" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)', borderColor: 'var(--color-espresso)' }}>
+              New
+            </span>
+          )}
+          {isBestseller && (
+            <span className="sku-badge" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}>
+              Bestseller
+            </span>
+          )}
+        </div>
+
+        {/* Multi-image prev/next arrows + counter */}
+        {images.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() => onSelectIdx((safeIdx - 1 + images.length) % images.length)}
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center border bg-white/90 hover:bg-white transition-colors shadow-sm"
+              style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+              aria-label="Previous image"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectIdx((safeIdx + 1) % images.length)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center border bg-white/90 hover:bg-white transition-colors shadow-sm"
+              style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+              aria-label="Next image"
+            >
+              <ChevronRight size={16} />
+            </button>
+            <span
+              className="absolute bottom-3 right-3 px-2 py-0.5 text-[0.65rem] border bg-white/90"
+              style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+            >
+              {safeIdx + 1} / {images.length}
+            </span>
+          </>
+        )}
+      </div>
     </div>
   );
 }

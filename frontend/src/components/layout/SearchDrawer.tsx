@@ -166,13 +166,13 @@ export default function SearchDrawer() {
                           style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
                         >
                           <div
-                            className="w-12 h-12 flex-shrink-0 overflow-hidden"
-                            style={{ backgroundColor: product.imagePlaceholderColor + '30', border: '1px solid var(--color-hairline)' }}
+                            className="w-12 h-12 flex-shrink-0 overflow-hidden p-0.5 flex items-center justify-center"
+                            style={{ backgroundColor: getPrimaryProductImage(product) ? '#FFFFFF' : product.imagePlaceholderColor + '30', border: '1px solid var(--color-hairline)' }}
                           >
                             <ProductImage
                               src={getPrimaryProductImage(product)}
                               alt={product.name}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-contain"
                               fallback={null}
                             />
                           </div>

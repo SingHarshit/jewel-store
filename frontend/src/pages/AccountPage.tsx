@@ -107,7 +107,7 @@ function CertificateModal({ item, onClose }: { item: VaultItem; onClose: () => v
           >
             <p className="section-label mb-2">Insurance Valuation</p>
             <p style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', fontWeight: 300, color: 'var(--color-espresso)' }}>
-              ${item.insuranceValuation.toLocaleString()} USD
+              ₹{item.insuranceValuation.toLocaleString('en-IN')} INR
             </p>
             <p className="text-xs mt-1" style={{ color: 'var(--color-stone)' }}>
               Retail replacement valuation as of {new Date(item.purchasedAt).getFullYear()}
@@ -560,8 +560,8 @@ export default function AccountPage() {
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
                       {[
                         ['Purchased', new Date(item.purchasedAt).toLocaleDateString('en-AU')],
-                        ['Paid', `$${item.priceUSD.toLocaleString()} USD`],
-                        ['Insurance Valuation', `$${item.insuranceValuation.toLocaleString()} USD`],
+                        ['Paid', formatPrice(item.priceUSD, currency)],
+                        ['Insurance Valuation', formatPrice(item.insuranceValuation, currency)],
                         ['Certificate', item.certificateNumber],
                         ['IGI Report', item.stoneGradingReport.reportNumber],
                         ['Next Inspection', new Date(item.inspectionDue).toLocaleDateString('en-AU')],

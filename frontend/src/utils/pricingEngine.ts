@@ -44,15 +44,15 @@ export const PRICING_RATES: PricingRates = {
 };
 
 // ---------------------------------------------------------------
-// Currency exchange rates (approximate, relative to USD)
+// Currency exchange rates (INR base so entered prices map 1:1 to ₹)
 // ---------------------------------------------------------------
 export const CURRENCY_RATES: CurrencyRate[] = [
-  { code: 'USD', symbol: '$',   name: 'US Dollar',       rateFromUSD: 1.00 },
-  { code: 'AUD', symbol: 'A$',  name: 'Australian Dollar', rateFromUSD: 1.53 },
-  { code: 'GBP', symbol: '£',   name: 'British Pound',    rateFromUSD: 0.79 },
-  { code: 'EUR', symbol: '€',   name: 'Euro',             rateFromUSD: 0.92 },
-  { code: 'INR', symbol: '₹',   name: 'Indian Rupee',     rateFromUSD: 83.5 },
-  { code: 'AED', symbol: 'AED', name: 'UAE Dirham',       rateFromUSD: 3.67 },
+  { code: 'INR', symbol: '₹',   name: 'Indian Rupee',     rateFromUSD: 1.00 },
+  { code: 'USD', symbol: '$',   name: 'US Dollar',        rateFromUSD: 0.012 },
+  { code: 'AUD', symbol: 'A$',  name: 'Australian Dollar', rateFromUSD: 0.018 },
+  { code: 'GBP', symbol: '£',   name: 'British Pound',    rateFromUSD: 0.0095 },
+  { code: 'EUR', symbol: '€',   name: 'Euro',             rateFromUSD: 0.011 },
+  { code: 'AED', symbol: 'AED', name: 'UAE Dirham',       rateFromUSD: 0.044 },
 ];
 
 export function getCurrencyRate(currency: Currency): CurrencyRate {
@@ -87,25 +87,27 @@ export function calculatePriceUSD(
   return Math.round(total * 100) / 100;
 }
 
-export function convertPrice(usdPrice: number, currency: Currency): number {
+export function convertPrice(basePrice: number, currency: Currency): number {
   const rate = getCurrencyRate(currency);
-  return Math.round(usdPrice * rate.rateFromUSD * 100) / 100;
+  return Math.round(basePrice * rate.rateFromUSD * 100) / 100;
 }
 
-export function formatPrice(usdPrice: number, currency: Currency): string {
+export function formatPrice(basePrice: number, currency: Currency): string {
   const rate = getCurrencyRate(currency);
-  const converted = convertPrice(usdPrice, currency);
-  const formatted = new Intl.NumberFormat('en-US', {
+  const converted = convertPrice(basePrice, currency);
+  const locale = rate.code === 'INR' ? 'en-IN' : 'en-US';
+  const formatted = new Intl.NumberFormat(locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(converted);
   return `${rate.symbol}${formatted}`;
 }
 
-export function formatBNPL(usdPrice: number, currency: Currency): string {
-  const installment = convertPrice(usdPrice / 4, currency);
+export function formatBNPL(basePrice: number, currency: Currency): string {
+  const installment = convertPrice(basePrice / 4, currency);
   const rate = getCurrencyRate(currency);
-  const formatted = new Intl.NumberFormat('en-US', {
+  const locale = rate.code === 'INR' ? 'en-IN' : 'en-US';
+  const formatted = new Intl.NumberFormat(locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(installment);

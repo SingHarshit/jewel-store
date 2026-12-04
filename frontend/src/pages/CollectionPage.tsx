@@ -475,8 +475,8 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
     >
       {/* Image area */}
       <div
-        className="aspect-square relative overflow-hidden flex items-center justify-center"
-        style={{ backgroundColor: product.imagePlaceholderColor + '18' }}
+        className="aspect-square relative overflow-hidden flex items-center justify-center p-2"
+        style={{ backgroundColor: getPrimaryProductImage(product) ? '#FFFFFF' : product.imagePlaceholderColor + '18' }}
       >
         {/* Badges */}
         <div className="absolute top-3 left-3 z-10 flex gap-1.5">
@@ -496,7 +496,7 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
         <ProductImage
           src={getPrimaryProductImage(product)}
           alt={product.name}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
           fallback={
             <div
               className="w-24 h-24 rounded-full transition-transform duration-500 group-hover:scale-110"

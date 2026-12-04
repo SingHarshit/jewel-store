@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+const imageUrlValueSchema = z
+  .string()
+  .trim()
+  .max(2048, 'Image URL must be 2048 characters or fewer')
+  .refine(
+    (val) => /^https?:\/\/.+/i.test(val),
+    'Image URL must be a valid http:// or https:// URL'
+  );
+
 const optionalImageUrlSchema = z
   .string()
   .trim()
@@ -71,6 +80,7 @@ export const createProductSchema = z.object({
   imagePlaceholderColor: z.string().trim().max(24).optional(),
   studioImageUrl: optionalImageUrlSchema,
   lifestyleImageUrl: optionalImageUrlSchema,
+  galleryImages: z.array(imageUrlValueSchema).max(20).nullable().optional(),
   tags: z.array(z.string()).optional(),
   isActive: z.boolean().optional(),
   isBestseller: z.boolean().optional(),

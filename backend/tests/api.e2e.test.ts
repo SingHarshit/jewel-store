@@ -543,9 +543,10 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       expect(dupSlugRes.status).toBe(409);
     });
 
-    it('POST /admin/products creates a non-jewelry product with customOptions and Cloudinary URLs', async () => {
+    it('POST /admin/products creates a non-jewelry product with customOptions and multiple Cloudinary URLs', async () => {
       const cloudinaryStudio = 'https://res.cloudinary.com/demo/image/upload/v1700000000/tote-studio.jpg';
       const cloudinaryLifestyle = 'https://res.cloudinary.com/demo/image/upload/v1700000000/tote-lifestyle.jpg';
+      const cloudinaryDetail = 'https://res.cloudinary.com/demo/image/upload/v1700000000/tote-detail.jpg';
       const res = await request(app)
         .post('/api/v1/admin/products')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -557,6 +558,7 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
           isConfigurable: false,
           studioImageUrl: cloudinaryStudio,
           lifestyleImageUrl: cloudinaryLifestyle,
+          galleryImages: [cloudinaryStudio, cloudinaryLifestyle, cloudinaryDetail],
           specifications: { Material: 'Full-grain leather' },
           customOptions: [
             {
@@ -584,6 +586,7 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       expect(res.body.availableMetals).toEqual([]);
       expect(res.body.studioImageUrl).toBe(cloudinaryStudio);
       expect(res.body.lifestyleImageUrl).toBe(cloudinaryLifestyle);
+      expect(res.body.galleryImages).toEqual([cloudinaryStudio, cloudinaryLifestyle, cloudinaryDetail]);
       expect(Array.isArray(res.body.customOptions)).toBe(true);
       expect(res.body.customOptions).toHaveLength(2);
       expect(res.body.customOptions[0].name).toBe('Color');
@@ -596,6 +599,7 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       const found = res.body.find((p: any) => p.id === customProductId);
       expect(found).toBeDefined();
       expect(found.studioImageUrl).toContain('res.cloudinary.com');
+      expect(found.galleryImages).toHaveLength(3);
       expect(found.customOptions).toHaveLength(2);
     });
 

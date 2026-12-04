@@ -118,6 +118,7 @@ export interface JewelryProduct {
   customOptions?: ProductOption[];
   studioImageUrl?: string | null;
   lifestyleImageUrl?: string | null;
+  galleryImages?: string[];
   tags: string[];
   isNew?: boolean;
   isBestseller?: boolean;
@@ -427,6 +428,7 @@ export interface AdminProductInput {
   imagePlaceholderColor: string;
   studioImageUrl?: string;
   lifestyleImageUrl?: string;
+  galleryImages?: string[];
   isActive: boolean;
   isNew?: boolean;
   isBestseller?: boolean;

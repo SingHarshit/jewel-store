@@ -80,6 +80,31 @@ export function normalizeCustomOptions(raw: unknown): ProductOption[] {
     .filter((opt) => opt.name.length > 0);
 }
 
+export function normalizeGalleryImages(
+  galleryImages?: unknown,
+  studioImageUrl?: string | null,
+  lifestyleImageUrl?: string | null
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushUrl = (raw: unknown) => {
+    if (typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    result.push(trimmed);
+  };
+
+  if (Array.isArray(galleryImages)) {
+    for (const url of galleryImages) pushUrl(url);
+  }
+  pushUrl(studioImageUrl);
+  pushUrl(lifestyleImageUrl);
+
+  return result;
+}
+
 export function serializeProduct(
   product: BaseProduct & { categoryRef?: Category | null }
 ) {
@@ -88,6 +113,12 @@ export function serializeProduct(
       ? Number(product.price)
       : Number(product.baseCraftsmanshipFee);
 
+  const galleryImages = normalizeGalleryImages(
+    product.galleryImages,
+    product.studioImageUrl,
+    product.lifestyleImageUrl
+  );
+
   return {
     ...product,
     price: basePrice,
@@ -95,6 +126,9 @@ export function serializeProduct(
     metalWeightGrams: Number(product.metalWeightGrams),
     availableCaratWeights: (product.availableCaratWeights ?? []).map((w) => Number(w)),
     customOptions: normalizeCustomOptions(product.customOptions),
+    galleryImages,
+    studioImageUrl: product.studioImageUrl ?? galleryImages[0] ?? null,
+    lifestyleImageUrl: product.lifestyleImageUrl ?? galleryImages[1] ?? null,
     categoryRef: product.categoryRef ? serializeCategory(product.categoryRef) : null
   };
 }

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
 import { adminApi } from '../../services/api';
-import { getPrimaryProductImage, inspectImageUrl } from '../../utils/productImages';
+import { getPrimaryProductImage, getProductGalleryUrls, inspectImageUrl } from '../../utils/productImages';
 import type {
   Category,
   AdminCategoryInput,
@@ -322,7 +322,7 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
   const kpis = [
     {
       label: 'Total Revenue',
-      value: `$${totalRevenue.toLocaleString()}`,
+      value: `₹${totalRevenue.toLocaleString('en-IN')}`,
       sub: `From ${orders.length} bespoke orders`,
       icon: <DollarSign size={18} style={{ color: ADMIN_CHAMPAGNE }} />,
       color: ADMIN_CHAMPAGNE,
@@ -386,7 +386,7 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
                   <div style={{ fontSize: '0.6rem', color: ADMIN_STONE }}>{STAGE_LABELS[order.currentStage]?.label}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '0.72rem', color: ADMIN_CHAMPAGNE }}>${order.totalUSD.toLocaleString()}</div>
+                  <div style={{ fontSize: '0.72rem', color: ADMIN_CHAMPAGNE }}>₹{order.totalUSD.toLocaleString('en-IN')}</div>
                   <StagePill stage={order.currentStage} />
                 </div>
               </div>
@@ -972,6 +972,7 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
       imagePlaceholderColor: product.imagePlaceholderColor,
       studioImageUrl: product.studioImageUrl ?? undefined,
       lifestyleImageUrl: product.lifestyleImageUrl ?? undefined,
+      galleryImages: getProductGalleryUrls(product),
       tags: product.tags,
       isNew: product.isNew,
       isBestseller: product.isBestseller,
@@ -1127,7 +1128,7 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
                     {catObj?.name ?? product.category}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>${Number(displayPrice).toLocaleString()}</div>
+                <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>₹{Number(displayPrice).toLocaleString('en-IN')}</div>
                 <div style={{ fontSize: '0.66rem', color: ADMIN_STONE }}>
                   {isConfigurable ? `${product.metalWeightGrams}g · Config` : 'Standard'}
                 </div>
@@ -1262,6 +1263,10 @@ function ProductFormDrawer({
   }));
 
   const [tagsText, setTagsText] = useState((product?.tags ?? []).join(', '));
+  const [imageUrls, setImageUrls] = useState<string[]>(() => {
+    const existing = getProductGalleryUrls(product);
+    return existing.length > 0 ? existing : [''];
+  });
   const [customOptions, setCustomOptions] = useState<ProductOption[]>(
     () => (Array.isArray(product?.customOptions) ? product.customOptions : [])
   );
@@ -1321,16 +1326,20 @@ function ProductFormDrawer({
       return;
     }
 
-    const studioUrlCheck = inspectImageUrl(form.studioImageUrl ?? '');
-    if (!studioUrlCheck.validFormat) {
-      setError(`Studio Image URL: ${studioUrlCheck.error}`);
-      return;
-    }
-
-    const lifestyleUrlCheck = inspectImageUrl(form.lifestyleImageUrl ?? '');
-    if (!lifestyleUrlCheck.validFormat) {
-      setError(`Lifestyle Image URL: ${lifestyleUrlCheck.error}`);
-      return;
+    const cleanedImageUrls: string[] = [];
+    const seenUrls = new Set<string>();
+    for (let i = 0; i < imageUrls.length; i += 1) {
+      const trimmedUrl = (imageUrls[i] ?? '').trim();
+      if (!trimmedUrl) continue;
+      const check = inspectImageUrl(trimmedUrl);
+      if (!check.validFormat) {
+        setError(`Image ${i + 1}: ${check.error}`);
+        return;
+      }
+      if (!seenUrls.has(trimmedUrl)) {
+        seenUrls.add(trimmedUrl);
+        cleanedImageUrls.push(trimmedUrl);
+      }
     }
 
     const cleanedOptions: ProductOption[] = [];
@@ -1399,8 +1408,9 @@ function ProductFormDrawer({
         : null,
       specifications: Object.keys(specsRecord).length > 0 ? specsRecord : null,
       customOptions: cleanedOptions,
-      studioImageUrl: form.studioImageUrl?.trim() || '',
-      lifestyleImageUrl: form.lifestyleImageUrl?.trim() || '',
+      galleryImages: cleanedImageUrls,
+      studioImageUrl: cleanedImageUrls[0] ?? '',
+      lifestyleImageUrl: cleanedImageUrls[1] ?? '',
       imagePlaceholderColor: form.imagePlaceholderColor ?? '#C5A880',
       tags: parsedTags,
       isNew: Boolean(form.isNew),
@@ -1556,8 +1566,8 @@ function ProductFormDrawer({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {isJewelryMode ? (
               <>
-                <FormField label="Base Labor Cost ($ USD)">
-                  <input type="number" style={inputStyle} value={form.baseCraftsmanshipFee ?? ''} onChange={(e) => update('baseCraftsmanshipFee', Number(e.target.value))} placeholder="400" />
+                <FormField label="Base Labor Cost (₹ INR)">
+                  <input type="number" style={inputStyle} value={form.baseCraftsmanshipFee ?? ''} onChange={(e) => update('baseCraftsmanshipFee', Number(e.target.value))} placeholder="1500" />
                 </FormField>
                 <FormField label="Metal Weight (grams)">
                   <input type="number" style={inputStyle} value={form.metalWeightGrams ?? ''} onChange={(e) => update('metalWeightGrams', Number(e.target.value))} placeholder="3.5" step="0.1" />
@@ -1565,8 +1575,8 @@ function ProductFormDrawer({
               </>
             ) : (
               <>
-                <FormField label="Price ($ USD) *">
-                  <input type="number" min={0} step="0.01" style={inputStyle} value={form.price ?? form.baseCraftsmanshipFee ?? ''} onChange={(e) => { update('price', Number(e.target.value)); update('baseCraftsmanshipFee', Number(e.target.value)); }} placeholder="295" />
+                <FormField label="Price (₹ INR) *">
+                  <input type="number" min={0} step="0.01" style={inputStyle} value={form.price ?? form.baseCraftsmanshipFee ?? ''} onChange={(e) => { update('price', Number(e.target.value)); update('baseCraftsmanshipFee', Number(e.target.value)); }} placeholder="999" />
                 </FormField>
                 <FormField label="Stock Quantity (optional)">
                   <input
@@ -1582,21 +1592,84 @@ function ProductFormDrawer({
             )}
           </div>
 
-          <div className="space-y-4">
-            <ImageUrlFieldWithPreview
-              label="Studio Image URL (HTTPS / Cloudinary URL)"
-              value={form.studioImageUrl ?? ''}
-              onChange={(val) => update('studioImageUrl', val)}
-              placeholder="https://res.cloudinary.com/<cloud>/image/upload/..."
-            />
-            <ImageUrlFieldWithPreview
-              label="Lifestyle Image URL (optional — HTTPS / Cloudinary URL)"
-              value={form.lifestyleImageUrl ?? ''}
-              onChange={(val) => update('lifestyleImageUrl', val)}
-              placeholder="https://res.cloudinary.com/<cloud>/image/upload/..."
-            />
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label style={{ ...labelStyle, marginBottom: 0 }}>
+                Product Images ({imageUrls.filter((u) => u.trim()).length} added — Multiple Images Supported)
+              </label>
+              <button
+                type="button"
+                onClick={() => setImageUrls((prev) => [...prev, ''])}
+                style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem' }}
+              >
+                <Plus size={11} /> Add Image URL
+              </button>
+            </div>
+
+            {imageUrls.map((urlVal, idx) => (
+              <div
+                key={idx}
+                style={{
+                  backgroundColor: ADMIN_PANEL,
+                  border: `1px solid ${ADMIN_BORDER}`,
+                  padding: 12,
+                  borderRadius: 2,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+                    {idx === 0 ? 'Image 1 (Primary Card & Gallery)' : `Image ${idx + 1} (Gallery)`}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {idx > 0 && (
+                      <ActionIconBtn
+                        icon={<ChevronUp size={12} />}
+                        title="Move up"
+                        onClick={() =>
+                          setImageUrls((prev) => {
+                            const copy = [...prev];
+                            [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                            return copy;
+                          })
+                        }
+                      />
+                    )}
+                    {idx < imageUrls.length - 1 && (
+                      <ActionIconBtn
+                        icon={<ChevronDown size={12} />}
+                        title="Move down"
+                        onClick={() =>
+                          setImageUrls((prev) => {
+                            const copy = [...prev];
+                            [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                            return copy;
+                          })
+                        }
+                      />
+                    )}
+                    {imageUrls.length > 1 && (
+                      <ActionIconBtn
+                        icon={<Trash2 size={12} />}
+                        title="Remove image slot"
+                        onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== idx))}
+                        danger
+                      />
+                    )}
+                  </div>
+                </div>
+                <ImageUrlFieldWithPreview
+                  label="HTTPS / Cloudinary Image URL"
+                  value={urlVal}
+                  onChange={(nextVal) =>
+                    setImageUrls((prev) => prev.map((u, i) => (i === idx ? nextVal : u)))
+                  }
+                  placeholder="https://res.cloudinary.com/<cloud>/image/upload/..."
+                />
+              </div>
+            ))}
+
             <p style={{ fontSize: '0.58rem', color: ADMIN_STONE, lineHeight: 1.5 }}>
-              Paste a direct HTTPS image URL (for example a Cloudinary delivery URL from <code style={{ color: ADMIN_CHAMPAGNE }}>res.cloudinary.com</code>). Pasting a URL links an already-hosted image; it does not upload a local file to Cloudinary.
+              Paste direct HTTPS image URLs (e.g. from your Cloudinary Media Library on <code style={{ color: ADMIN_CHAMPAGNE }}>res.cloudinary.com</code>). Add multiple URLs to show a Flipkart-style thumbnail gallery on the product page. Pasting a URL links an already-hosted image; it does not upload a local file to Cloudinary.
             </p>
           </div>
         </FormSection>
@@ -1776,7 +1849,7 @@ function PricingMatrixManager() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Metal Rates */}
         <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-          <SectionTitle icon={<Gem size={14} />}>Metal Rates ($ per gram)</SectionTitle>
+          <SectionTitle icon={<Gem size={14} />}>Metal Rates (₹ per gram)</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 16 }}>
             {([
               { key: '9K' as const, label: '9K Yellow Gold (37.5%)' },
@@ -1786,7 +1859,7 @@ function PricingMatrixManager() {
             ]).map(({ key, label }) => (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ flex: 1, fontSize: '0.72rem', color: '#F3F1EC' }}>{label}</span>
-                <span style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>$/g</span>
+                <span style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>₹/g</span>
                 <input
                   type="number"
                   value={draft.metalPurityRate[key]}
@@ -1800,7 +1873,7 @@ function PricingMatrixManager() {
 
         {/* Gemstone Rates */}
         <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-          <SectionTitle icon={<FlaskConical size={14} />}>Gemstone Rates ($ per carat)</SectionTitle>
+          <SectionTitle icon={<FlaskConical size={14} />}>Gemstone Rates (₹ per carat)</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 16 }}>
             {([
               { key: 'WLD' as const, label: 'Lab-Grown Diamond (D-F, VS2+)' },
@@ -1811,7 +1884,7 @@ function PricingMatrixManager() {
             ]).map(({ key, label }) => (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <span style={{ flex: 1, fontSize: '0.72rem', color: '#F3F1EC' }}>{label}</span>
-                <span style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>$/ct</span>
+                <span style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>₹/ct</span>
                 <input
                   type="number"
                   value={draft.stoneTypeRate[key]}
@@ -1854,25 +1927,25 @@ function PricingMatrixManager() {
         <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
           <SectionTitle icon={<BarChart3 size={14} />}>Live Price Simulator</SectionTitle>
           <p style={{ fontSize: '0.65rem', color: ADMIN_STONE, marginTop: 8, marginBottom: 24, lineHeight: 1.6 }}>
-            Sample: 1.0 ct Round Brilliant · 14K Yellow Gold · White Lab Diamond · Base $400 labor · 4.2g metal
+            Sample: 1.0 ct Round Brilliant · 14K Yellow Gold · White Lab Diamond · Base ₹400 labor · 4.2g metal
           </p>
           <div style={{ backgroundColor: ADMIN_PANEL, padding: 24, borderRadius: 2, textAlign: 'center', border: `1px solid ${ADMIN_BORDER}` }}>
             <div style={{ fontSize: '0.6rem', color: ADMIN_STONE, textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: 8 }}>Published Price</div>
             <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', color: ADMIN_STONE, textDecoration: 'line-through', marginBottom: 4 }}>
-              ${originalPrice.toLocaleString()}
+              ₹{originalPrice.toLocaleString('en-IN')}
             </div>
             <div style={{ fontSize: '0.6rem', color: ADMIN_STONE, marginBottom: 16 }}>→ With new rates:</div>
             <div style={{ fontFamily: 'var(--font-serif)', fontSize: '2.8rem', color: ADMIN_CHAMPAGNE, fontWeight: 300 }}>
-              ${livePrice.toLocaleString()}
+              ₹{livePrice.toLocaleString('en-IN')}
             </div>
             <div style={{ marginTop: 12, fontSize: '0.68rem', color: priceDelta >= 0 ? '#8AC88A' : ADMIN_DANGER }}>
-              {priceDelta >= 0 ? '+' : ''}{priceDelta.toFixed(0)} USD vs current
+              {priceDelta >= 0 ? '+' : ''}₹{priceDelta.toFixed(0)} INR vs current
             </div>
           </div>
           <div style={{ marginTop: 16, fontSize: '0.6rem', color: ADMIN_STONE, lineHeight: 1.7 }}>
-            <div>Metal: ${(4.2 * draft.metalPurityRate['14K'] * draft.metalColorPremium['YG']).toFixed(0)}</div>
-            <div>Stone: ${(1.0 * draft.stoneTypeRate['WLD'] * draft.cutPremiumMultiplier['RND']).toFixed(0)}</div>
-            <div>Labor: $400</div>
+            <div>Metal: ₹{(4.2 * draft.metalPurityRate['14K'] * draft.metalColorPremium['YG']).toFixed(0)}</div>
+            <div>Stone: ₹{(1.0 * draft.stoneTypeRate['WLD'] * draft.cutPremiumMultiplier['RND']).toFixed(0)}</div>
+            <div>Labor: ₹400</div>
           </div>
         </div>
       </div>
@@ -1915,7 +1988,7 @@ function OrderPipelineManager() {
 
   const handleRefund = async () => {
     if (!order) return;
-    if (!window.confirm(`Issue a full Razorpay refund for Order ${order.orderNumber} ($${order.totalUSD.toLocaleString()})?`)) return;
+    if (!window.confirm(`Issue a full Razorpay refund for Order ${order.orderNumber} (₹${order.totalUSD.toLocaleString('en-IN')})?`)) return;
     setActionStatus('Processing Razorpay refund...');
     const ok = await refundOrder(order.id, 'Admin initiated refund from atelier dashboard');
     setActionStatus(ok ? '✓ Refund recorded and dispatched' : 'Refund processing completed');
@@ -1961,7 +2034,7 @@ function OrderPipelineManager() {
             >
               <div style={{ fontSize: '0.72rem', color: '#F3F1EC', marginBottom: 4 }}>{o.orderNumber}</div>
               <StagePill stage={o.currentStage} />
-              <div style={{ fontSize: '0.6rem', color: ADMIN_STONE, marginTop: 4 }}>${o.totalUSD.toLocaleString()}</div>
+              <div style={{ fontSize: '0.6rem', color: ADMIN_STONE, marginTop: 4 }}>₹{o.totalUSD.toLocaleString('en-IN')}</div>
             </button>
           ))}
         </div>
@@ -1975,7 +2048,7 @@ function OrderPipelineManager() {
                 <div>
                   <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC', marginBottom: 4 }}>{order.orderNumber}</div>
                   <div style={{ fontSize: '0.65rem', color: ADMIN_STONE }}>
-                    Placed {new Date(order.placedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })} · ${order.totalUSD.toLocaleString()} USD
+                    Placed {new Date(order.placedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} · ₹{order.totalUSD.toLocaleString('en-IN')} INR
                   </div>
                 </div>
                 <StagePill stage={order.currentStage} large />
@@ -2003,7 +2076,7 @@ function OrderPipelineManager() {
                             </div>
                           </div>
                           <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>
-                            ${(Number(item.priceUSD || 0) * Number(item.quantity || 1)).toLocaleString()}
+                            ₹{(Number(item.priceUSD || 0) * Number(item.quantity || 1)).toLocaleString('en-IN')}
                           </div>
                         </div>
                         {item.isConfigurable !== false && item.config?.metalPurity && (
@@ -2257,10 +2330,10 @@ function StorefrontCmsManager() {
                 style={inputStyle}
                 value={draft.announcementBarText}
                 onChange={(e) => setDraft((d) => ({ ...d, announcementBarText: e.target.value }))}
-                placeholder="SHOP THE SIZING KIT | ONLY $19 + FREE SHIPPING"
+                placeholder="SHOP THE SIZING KIT | ONLY ₹19 + FREE SHIPPING"
               />
             </FormField>
-            <FormField label="Sizing Kit Price ($)">
+            <FormField label="Sizing Kit Price (₹)">
               <input
                 type="number"
                 style={{ ...inputStyle, width: 120 }}
@@ -2530,7 +2603,7 @@ function AdminProductThumb({ product }: { product: JewelryProduct }) {
           src={imgUrl}
           alt={product.name}
           onError={() => setFailedUrl(imgUrl)}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain bg-white"
         />
       ) : (
         <div
@@ -2621,7 +2694,7 @@ function ImageUrlFieldWithPreview({
                 alt="Preview"
                 onLoad={() => setStatusForUrl({ url: trimmed, status: 'loaded' })}
                 onError={() => setStatusForUrl({ url: trimmed, status: 'error' })}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain bg-white"
               />
             )}
           </div>

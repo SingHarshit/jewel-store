@@ -9,15 +9,15 @@ const KIT_ITEMS = [
   'Size guide booklet with conversion charts',
   'Discreet branded packaging',
   '$19 redeemable as store credit on any ring order',
-  'Free standard shipping Australia-wide',
-  'International shipping available for $9',
+  'Free standard shipping across India',
+  'International shipping available for ₹499',
 ];
 
 const HOW_IT_WORKS = [
   {
     step: '01',
     title: 'Order Your Kit',
-    description: 'Add the Heliora Ring Sizing Kit to your bag for $19. It ships within 1 business day, free within Australia.',
+    description: 'Add the Heliora Ring Sizing Kit to your bag for ₹19. It ships within 1 business day.',
   },
   {
     step: '02',
@@ -27,7 +27,7 @@ const HOW_IT_WORKS = [
   {
     step: '03',
     title: 'Configure Your Ring',
-    description: 'Return to the Configurator and enter your exact size. Your $19 is automatically applied as a credit to your ring order.',
+    description: 'Return to the Configurator and enter your exact size. Your ₹19 is automatically applied as a credit to your ring order.',
   },
   {
     step: '04',
@@ -68,8 +68,8 @@ export default function SizingKitPage() {
               The first time.
             </h1>
             <p className="mt-6 mb-8 leading-relaxed" style={{ color: 'rgba(243,241,236,0.65)', fontFamily: 'var(--font-sans)' }}>
-              A precision aluminium ring sizing set covering 17 half-sizes — all for $19.
-              That $19 is completely redeemable as store credit toward any ring you order.
+              A precision aluminium ring sizing set covering 17 half-sizes — all for ₹19.
+              That ₹19 is completely redeemable as store credit toward any ring you order.
               <strong style={{ color: 'var(--color-champagne)' }}> Essentially free.</strong>
             </p>
             <div className="flex items-center gap-4">
@@ -78,7 +78,7 @@ export default function SizingKitPage() {
                 className="flex items-center gap-2 px-8 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90"
                 style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)' }}
               >
-                {added ? <><Check size={14} /> Added to Bag</> : <><ShoppingBag size={14} /> Add to Bag — $19</>}
+                {added ? <><Check size={14} /> Added to Bag</> : <><ShoppingBag size={14} /> Add to Bag — ₹19</>}
               </button>
               <p className="text-sm" style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'var(--font-mono)', fontSize: '0.65rem', letterSpacing: '0.08em' }}>
                 FREE SHIPPING · REDEEMABLE CREDIT
@@ -121,7 +121,7 @@ export default function SizingKitPage() {
                 className="absolute bottom-4 right-4 p-2 text-right"
                 style={{ backgroundColor: 'rgba(20,20,19,0.8)' }}
               >
-                <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', color: 'var(--color-champagne)', fontWeight: 300 }}>$19</p>
+                <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', color: 'var(--color-champagne)', fontWeight: 300 }}>₹19</p>
                 <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em' }}>
                   FULLY REDEEMABLE
                 </p>
@@ -175,12 +175,12 @@ export default function SizingKitPage() {
             className="p-8 flex flex-col justify-center"
             style={{ backgroundColor: 'var(--color-alabaster)', border: '1px solid var(--color-hairline)' }}
           >
-            <p className="section-label mb-4" style={{ color: 'var(--color-champagne)' }}>The $19 Promise</p>
+            <p className="section-label mb-4" style={{ color: 'var(--color-champagne)' }}>The ₹19 Promise</p>
             <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', color: 'var(--color-espresso)', fontWeight: 300, lineHeight: 1.3 }}>
-              "Every Heliora sizing kit is fully redeemable. The $19 is yours to keep as credit."
+              "Every Heliora sizing kit is fully redeemable. The ₹19 is yours to keep as credit."
             </p>
             <p className="mt-4 text-sm" style={{ color: 'var(--color-stone)' }}>
-              Your $19 is automatically stored as a credit against your account. It applies to any ring
+              Your ₹19 is automatically stored as a credit against your account. It applies to any ring
               order, with no minimum spend and no expiry date.
             </p>
           </div>
@@ -197,9 +197,9 @@ export default function SizingKitPage() {
           className="inline-flex items-center gap-2 px-10 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90"
           style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
         >
-          {added ? <><Check size={14} /> Added!</> : <><ShoppingBag size={14} /> Order Sizing Kit — $19</>}
+          {added ? <><Check size={14} /> Added!</> : <><ShoppingBag size={14} /> Order Sizing Kit — ₹19</>}
         </button>
-        <p className="mt-3 section-label" style={{ color: 'var(--color-stone)' }}>Free shipping · $19 fully redeemable</p>
+        <p className="mt-3 section-label" style={{ color: 'var(--color-stone)' }}>Free shipping · ₹19 fully redeemable</p>
       </section>
     </div>
   );

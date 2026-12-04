@@ -119,13 +119,13 @@ export default function CartDrawer() {
                     >
                       {/* Item visual placeholder */}
                       <div
-                        className="w-20 h-20 flex-shrink-0 overflow-hidden"
-                        style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}
+                        className="w-20 h-20 flex-shrink-0 overflow-hidden p-1 flex items-center justify-center"
+                        style={{ backgroundColor: item.imageUrl ? '#FFFFFF' : 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}
                       >
                         <ProductImage
                           src={item.imageUrl}
                           alt={item.productName ?? item.sku}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                           fallback={
                             <JewelryMiniPreview category={item.config?.category ?? 'RG'} metalColor={item.config?.metalColor ?? 'YG'} />
                           }
@@ -224,7 +224,7 @@ export default function CartDrawer() {
                           Heliora Ring Sizing Kit
                         </p>
                         <p className="text-xs" style={{ color: 'var(--color-stone)' }}>
-                          $19 — fully redeemable as credit
+                          {formatPrice(19, currency)} — fully redeemable as credit
                         </p>
                       </div>
                       <button
@@ -232,7 +232,7 @@ export default function CartDrawer() {
                         className="px-4 py-2 text-xs font-mono tracking-widest uppercase transition-all border hover:bg-[var(--color-espresso)] hover:text-[var(--color-ivory)]"
                         style={{ borderColor: 'var(--color-espresso)', color: 'var(--color-espresso)' }}
                       >
-                        Add $19
+                        Add {formatPrice(19, currency)}
                       </button>
                     </div>
                   )}

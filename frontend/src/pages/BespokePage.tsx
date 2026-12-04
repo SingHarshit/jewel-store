@@ -13,7 +13,7 @@ const STEPS: { number: Step; title: string; description: string }[] = [
 ];
 
 const OCCASIONS = ['Engagement', 'Anniversary', 'Self-purchase', 'Wedding', 'Birthday', 'Heirloom Re-set', 'Other'];
-const BUDGETS = ['$2,000–$5,000', '$5,000–$10,000', '$10,000–$20,000', '$20,000–$50,000', '$50,000+'];
+const BUDGETS = ['₹10,000–₹25,000', '₹25,000–₹50,000', '₹50,000–₹1,00,000', '₹1,00,000–₹2,50,000', '₹2,50,000+'];
 const TIMELINES = ['Within 3 months', '3–6 months', '6–12 months', 'Over 12 months', 'No deadline'];
 
 interface BespokeForm {
