@@ -1,9 +1,73 @@
 import type {
+  Category,
   JewelryProduct,
   JewelryConfig,
   CommunityDesign,
   PressQuote,
 } from '../types/jewelry';
+
+export const DEFAULT_CATEGORIES: Category[] = [
+  {
+    id: 'cat-rg',
+    name: 'Rings',
+    slug: 'rings',
+    code: 'RG',
+    description: 'Parametric rings crafted in solid gold and platinum.',
+    accentColor: '#C5A880',
+    isJewelry: true,
+    supportsConfigurator: true,
+    displayOrder: 1,
+    isActive: true,
+  },
+  {
+    id: 'cat-pd',
+    name: 'Pendants',
+    slug: 'pendants',
+    code: 'PD',
+    description: 'Architectural pendants on solid gold chains.',
+    accentColor: '#B8A99A',
+    isJewelry: true,
+    supportsConfigurator: true,
+    displayOrder: 2,
+    isActive: true,
+  },
+  {
+    id: 'cat-er',
+    name: 'Earrings',
+    slug: 'earrings',
+    code: 'ER',
+    description: 'Master-cut studs and articulated drops.',
+    accentColor: '#D4C5B0',
+    isJewelry: true,
+    supportsConfigurator: true,
+    displayOrder: 3,
+    isActive: true,
+  },
+  {
+    id: 'cat-br',
+    name: 'Bracelets',
+    slug: 'bracelets',
+    code: 'BR',
+    description: 'Tennis bracelets and solid gold bangles.',
+    accentColor: '#8C7B6E',
+    isJewelry: true,
+    supportsConfigurator: true,
+    displayOrder: 4,
+    isActive: true,
+  },
+  {
+    id: 'cat-nk',
+    name: 'Necklaces',
+    slug: 'necklaces',
+    code: 'NK',
+    description: 'Fine chains and statement necklaces.',
+    accentColor: '#A8C5C0',
+    isJewelry: true,
+    supportsConfigurator: true,
+    displayOrder: 5,
+    isActive: true,
+  },
+];
 
 // ============================================================
 // MOCK CATALOG — 12 Rich Base Jewelry Models
@@ -46,7 +110,7 @@ export const MOCK_CATALOG: JewelryProduct[] = [
     id: 'rg-sig-5s-001',
     slug: 'signature-5-stone-ring',
     name: 'Signature 5-Stone Ring',
-    shortDescription: 'Five hand-set stones in a timeless graduated band. The quintessential Heirest statement.',
+    shortDescription: 'Five hand-set stones in a timeless graduated band. The quintessential Heliora statement.',
     category: 'RG',
     style: '5S',
     defaultConfig: defaultRingConfig({ caratWeight: 1.00, stoneCount: 5, setting: 'CLW' }),
@@ -393,9 +457,9 @@ export const COMMUNITY_DESIGNS: CommunityDesign[] = [
 // PRESS QUOTES
 // ============================================================
 export const PRESS_QUOTES: PressQuote[] = [
-  { publication: 'RUSSH Magazine', quote: 'A new era of slow fashion meets fine jewellery. Heirest has rewritten the commission.', year: 2024 },
+  { publication: 'RUSSH Magazine', quote: 'A new era of slow fashion meets fine jewellery. Heliora has rewritten the commission.', year: 2024 },
   { publication: 'Elle Australia', quote: 'The jewels you configure online arrive as though made by a master — because they are.', year: 2024 },
-  { publication: 'Marie Claire', quote: 'Heirest occupies a singular position: the bespoke experience, democratised without compromise.', year: 2025 },
+  { publication: 'Marie Claire', quote: 'Heliora occupies a singular position: the bespoke experience, democratised without compromise.', year: 2025 },
   { publication: 'The Australian Women\'s Weekly', quote: 'An online jeweller with the soul of a heritage atelier. Every piece arrives telling your story.', year: 2025 },
   { publication: 'Together Journal', quote: 'The engagement ring we configured online was more personal than anything we could have found in a store.', year: 2024 },
 ];

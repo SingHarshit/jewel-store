@@ -16,16 +16,40 @@ export const pricingService = {
       throw new ApiError(404, `Product not found: ${productId}`);
     }
 
-    const metalWeight = Number(product.metalWeightGrams) || 4.0;
-    const craftsmanshipFee = Number(product.baseCraftsmanshipFee) || 500;
+    const quantity = Number(config.quantity ?? 1) || 1;
+    const basePrice = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
+
+    if (!product.isConfigurable) {
+      const unitPriceUSD = Math.round(basePrice);
+      return {
+        productId: product.id,
+        productName: product.name,
+        priceUSD: unitPriceUSD,
+        totalPriceUSD: unitPriceUSD * quantity,
+        breakdown: {
+          craftsmanshipFee: unitPriceUSD,
+          metalCost: 0,
+          stoneCost: 0,
+          metalWeightGrams: 0,
+          purity: '',
+          color: '',
+          stone: '',
+          caratWeight: 0,
+          stoneCount: 0,
+          quantity
+        }
+      };
+    }
+
+    const metalWeight = Number(product.metalWeightGrams ?? 0);
+    const craftsmanshipFee = Number(product.baseCraftsmanshipFee ?? 500);
 
     const purity = config.metalPurity || '18K';
     const color = config.metalColor || 'YG';
     const stone = config.stone || 'WLD';
     const cut = config.cut || 'RND';
-    const caratWeight = Number(config.caratWeight) || 1.0;
-    const stoneCount = Number(config.stoneCount) || 1;
-    const quantity = Number(config.quantity) || 1;
+    const caratWeight = Number(config.caratWeight ?? 1.0);
+    const stoneCount = Number(config.stoneCount ?? 1);
 
     // 1. Metal Price calculation
     const baseMetalRate = matrix.metalRates[purity] ?? 75;

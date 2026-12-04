@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom';
 import { X, Search, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useJewelryStore } from '../../store/useJewelryStore';
-import { MOCK_CATALOG } from '../../data/mockCatalog';
-import { decodeSkuToConfig, CUT_LABELS, STONE_LABELS, METAL_COLOR_LABELS } from '../../utils/skuEngine';
+import { decodeSkuToConfig, CUT_LABELS, STONE_LABELS, METAL_COLOR_LABELS, CATEGORY_LABELS } from '../../utils/skuEngine';
+import { formatPrice } from '../../utils/pricingEngine';
 import type { JewelryProduct } from '../../types/jewelry';
 
 export default function SearchDrawer() {
-  const { isSearchOpen, searchClose } = useJewelryStore();
+  const { isSearchOpen, searchClose, catalog, categories, currency } = useJewelryStore();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<JewelryProduct[]>([]);
 
@@ -27,16 +27,28 @@ export default function SearchDrawer() {
     // Check if it looks like an SKU
     const skuDecoded = decodeSkuToConfig(q);
 
-    const filtered = MOCK_CATALOG.filter((p) => {
+    const activeProducts = catalog.filter((p) => p.isActive !== false);
+    const filtered = activeProducts.filter((p) => {
+      const catObj = categories.find((c) => c.id === p.categoryId || c.code === p.category);
+      const specValues = p.specifications ? Object.values(p.specifications) : [];
+
       const haystack = [
-        p.name, p.shortDescription,
-        ...p.tags,
-        p.defaultConfig.cut, p.defaultConfig.stone,
-        ...p.availableStones, ...p.availableMetalColors,
-        ...p.availableCuts,
+        p.name,
+        p.shortDescription,
+        p.category,
+        p.sku ?? '',
+        catObj?.name ?? '',
+        catObj?.slug ?? '',
+        ...(p.tags ?? []),
+        p.defaultConfig?.cut ?? '',
+        p.defaultConfig?.stone ?? '',
+        ...(p.availableStones ?? []),
+        ...(p.availableMetalColors ?? []),
+        ...(p.availableCuts ?? []),
+        ...specValues,
       ].join(' ').toLowerCase();
 
-      if (skuDecoded) {
+      if (skuDecoded && skuDecoded.category) {
         return (
           (!skuDecoded.category || p.category === skuDecoded.category) &&
           (!skuDecoded.stone || p.availableStones.includes(skuDecoded.stone!)) &&
@@ -46,8 +58,8 @@ export default function SearchDrawer() {
       return haystack.includes(q);
     });
 
-    setResults(filtered.slice(0, 6));
-  }, [query]);
+    setResults(filtered.slice(0, 8));
+  }, [query, catalog, categories]);
 
   useEffect(() => {
     if (!isSearchOpen) setQuery('');
@@ -85,7 +97,7 @@ export default function SearchDrawer() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name, stone, metal — or paste an exact SKU code..."
+                placeholder="Search by product name, category, stone, metal — or SKU..."
                 className="flex-1 bg-transparent text-base outline-none search-input"
                 style={{
                   fontFamily: 'var(--font-sans)',
@@ -126,29 +138,46 @@ export default function SearchDrawer() {
                 <div>
                   <p className="section-label mb-4">{results.length} RESULTS FOR "{query.toUpperCase()}"</p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {results.map((product) => (
-                      <Link
-                        key={product.id}
-                        to={`/configure/${product.slug}`}
-                        onClick={searchClose}
-                        className="flex items-center gap-4 p-4 border transition-all hover:border-[var(--color-champagne)] group"
-                        style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
-                      >
-                        <div
-                          className="w-12 h-12 flex-shrink-0"
-                          style={{ backgroundColor: product.imagePlaceholderColor + '30', border: '1px solid var(--color-hairline)' }}
-                        />
-                        <div className="flex-1 min-w-0">
-                          <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontSize: '1rem', fontWeight: 300 }}>
-                            {product.name}
-                          </p>
-                          <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--color-stone)' }}>
-                            {METAL_COLOR_LABELS[product.defaultConfig.metalColor]} · {CUT_LABELS[product.defaultConfig.cut]} · {STONE_LABELS[product.defaultConfig.stone]}
-                          </p>
-                        </div>
-                        <ArrowRight size={16} className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" style={{ color: 'var(--color-champagne)' }} />
-                      </Link>
-                    ))}
+                    {results.map((product) => {
+                      const catObj = categories.find(
+                        (c) => c.id === product.categoryId || c.code === product.category
+                      );
+                      const isConfigurable = product.isConfigurable !== false;
+                      const href = isConfigurable ? `/configure/${product.slug}` : `/products/${product.slug}`;
+                      const catLabel = catObj?.name ?? CATEGORY_LABELS[product.category] ?? product.category;
+                      const subtitle =
+                        isConfigurable && product.defaultConfig?.metalColor && product.defaultConfig?.cut && product.defaultConfig?.stone
+                          ? `${METAL_COLOR_LABELS[product.defaultConfig.metalColor]} · ${CUT_LABELS[product.defaultConfig.cut]} · ${STONE_LABELS[product.defaultConfig.stone]}`
+                          : `${catLabel} · ${formatPrice(Number(product.price ?? product.baseCraftsmanshipFee ?? 0), currency)}`;
+
+                      return (
+                        <Link
+                          key={product.id}
+                          to={href}
+                          onClick={searchClose}
+                          className="flex items-center gap-4 p-4 border transition-all hover:border-[var(--color-champagne)] group"
+                          style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
+                        >
+                          <div
+                            className="w-12 h-12 flex-shrink-0 overflow-hidden"
+                            style={{ backgroundColor: product.imagePlaceholderColor + '30', border: '1px solid var(--color-hairline)' }}
+                          >
+                            {product.studioImageUrl && (
+                              <img src={product.studioImageUrl} alt={product.name} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontSize: '1rem', fontWeight: 300 }}>
+                              {product.name}
+                            </p>
+                            <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--color-stone)' }}>
+                              {subtitle}
+                            </p>
+                          </div>
+                          <ArrowRight size={16} className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" style={{ color: 'var(--color-champagne)' }} />
+                        </Link>
+                      );
+                    })}
                   </div>
                 </div>
               )}

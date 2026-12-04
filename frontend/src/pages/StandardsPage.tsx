@@ -12,7 +12,7 @@ const STANDARDS = [
     title: 'Craft',
     subtitle: '3rd-Generation Master Jewellers',
     body: [
-      'Every Heirest piece is handcrafted in our Sydney atelier by third-generation master jewellers with over 60 years of accumulated expertise. We reject mass production categorically.',
+      'Every Heliora piece is handcrafted in our Sydney atelier by third-generation master jewellers with over 60 years of accumulated expertise. We reject mass production categorically.',
       'Your piece is touched by human hands at every single stage — from wax model through to final hand polish. No shortcuts. No compromises.',
     ],
     details: [
@@ -48,7 +48,7 @@ const STANDARDS = [
     title: 'Shipping',
     subtitle: 'Insured Global Delivery via DHL Express',
     body: [
-      'Every Heirest piece ships fully insured at declared value via DHL Express worldwide. Packages are triple-sealed, discreetly marked, and tracked in real-time.',
+      'Every Heliora piece ships fully insured at declared value via DHL Express worldwide. Packages are triple-sealed, discreetly marked, and tracked in real-time.',
       'We offer complimentary signature-required delivery \u2014 because your piece deserves the same security as any vault-worthy object.',
     ],
     details: [
@@ -66,7 +66,7 @@ const STANDARDS = [
     title: 'Warranty',
     subtitle: 'Lifetime Warranty & 60-Day Free Resizing',
     body: [
-      'Every Heirest piece carries a lifetime manufacturing warranty against defect. We also offer complimentary resizing within 60 days of delivery, and annual inspection services to maintain your piece\'s condition.',
+      'Every Heliora piece carries a lifetime manufacturing warranty against defect. We also offer complimentary resizing within 60 days of delivery, and annual inspection services to maintain your piece\'s condition.',
       'Your piece is an heirloom \u2014 we treat it accordingly.',
     ],
     details: [
@@ -107,7 +107,7 @@ export default function StandardsPage() {
         />
         <div className="relative max-w-screen-xl mx-auto px-8 md:px-16 text-center">
           <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
-            HEIREST STANDARDS \u2014 ESTABLISHED 2019
+            HELIORA STANDARDS \u2014 ESTABLISHED 2019
           </p>
           <h1
             className="font-serif text-5xl md:text-7xl mb-8 leading-tight"
@@ -230,7 +230,7 @@ export default function StandardsPage() {
       <section className="py-24" style={{ backgroundColor: 'var(--color-ivory)' }}>
         <div className="max-w-screen-xl mx-auto px-8 md:px-16">
           <div className="text-center mb-16">
-            <p className="section-label mb-4">THE HEIREST 8-POINT QC</p>
+            <p className="section-label mb-4">THE HELIORA 8-POINT QC</p>
             <h2 className="font-serif text-4xl md:text-5xl" style={{ color: 'var(--color-espresso)' }}>
               Every piece, inspected in full.
             </h2>

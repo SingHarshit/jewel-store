@@ -1,13 +1,7 @@
 import { Link } from 'react-router-dom';
+import { useJewelryStore } from '../../store/useJewelryStore';
 
-const FOOTER_LINKS = {
-  'Collection': [
-    { label: 'All Jewellery', href: '/collections/all' },
-    { label: 'Rings', href: '/collections/rings' },
-    { label: 'Pendants', href: '/collections/pendants' },
-    { label: 'Earrings', href: '/collections/earrings' },
-    { label: 'Bracelets', href: '/collections/bracelets' },
-  ],
+const STATIC_FOOTER_LINKS = {
   'Commission': [
     { label: 'Configurator', href: '/configure/signature-5-stone-ring' },
     { label: 'Bespoke', href: '/bespoke' },
@@ -28,6 +22,19 @@ const FOOTER_LINKS = {
 };
 
 export default function Footer() {
+  const { categories } = useJewelryStore();
+  const activeCategories = categories.filter((c) => c.isActive !== false);
+
+  const footerColumns: Record<string, { label: string; href: string }[]> = {
+    Collection: [
+      { label: 'All Collections', href: '/collections/all' },
+      ...activeCategories.map((c) => ({
+        label: c.name,
+        href: `/collections/${c.slug}`,
+      })),
+    ],
+    ...STATIC_FOOTER_LINKS,
+  };
   return (
     <footer
       className="border-t"
@@ -39,10 +46,10 @@ export default function Footer() {
           <div className="col-span-2 md:col-span-1">
             <Link to="/" className="block mb-4">
               <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', fontWeight: 300, color: 'var(--color-ivory)' }}>
-                Heirest
+                Heliora
               </p>
-              <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase' }}>
-                Fine Jewellery, Authored By You
+              <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', letterSpacing: '0.14em', color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase' }}>
+                Made with Art, Worn with Grace.
               </p>
             </Link>
             <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'var(--font-sans)' }}>
@@ -52,7 +59,7 @@ export default function Footer() {
           </div>
 
           {/* Links */}
-          {Object.entries(FOOTER_LINKS).map(([heading, links]) => (
+          {Object.entries(footerColumns).map(([heading, links]) => (
             <div key={heading}>
               <p className="section-label mb-4" style={{ color: 'var(--color-champagne)' }}>{heading}</p>
               <ul className="space-y-2.5">
@@ -78,7 +85,7 @@ export default function Footer() {
           style={{ borderColor: 'rgba(255,255,255,0.08)' }}
         >
           <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em' }}>
-            © {new Date().getFullYear()} Heirest Pty Ltd. All rights reserved. ABN 00 000 000 000.
+            © {new Date().getFullYear()} Heliora Pty Ltd. All rights reserved. ABN 00 000 000 000.
             All prices in AUD unless otherwise indicated.
           </p>
           <div className="flex gap-6">

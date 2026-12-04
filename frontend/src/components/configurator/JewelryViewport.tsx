@@ -165,7 +165,7 @@ function RingRenderer({ config, viewMode }: { config: JewelryConfig; viewMode: V
           3D CAD WIREFRAME
         </text>
         <text x="150" y="285" textAnchor="middle" fill="#00FFCC" fontSize="7" fontFamily="JetBrains Mono" opacity="0.7">
-          HEIREST STUDIO · PRECISION RENDER
+          HELIORA STUDIO · PRECISION RENDER
         </text>
       </svg>
     );

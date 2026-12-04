@@ -954,7 +954,7 @@ export default function AccountPage() {
               ) : (
                 <>
                   <p className="text-sm mb-3" style={{ color: 'var(--color-stone)' }}>
-                    Order a Heirest Ring Sizing Kit to receive an automatic redeemable $19 credit voucher.
+                    Order a Heliora Ring Sizing Kit to receive an automatic redeemable $19 credit voucher.
                   </p>
                   <Link
                     to="/sizing-kit"

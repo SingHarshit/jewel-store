@@ -2,48 +2,371 @@ import { OrderStage } from '@prisma/client';
 import { pricingCache } from '../../config/cache.js';
 import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
+import {
+  generateCategoryCode,
+  serializeCategory,
+  serializeProduct,
+  slugify
+} from '../catalog/category.utils.js';
 import { build8StageTimeline } from '../orders/orders.service.js';
 
+const RESERVED_CATEGORY_SLUGS = new Set(['all', 'new', 'bestsellers']);
+
+async function resolveUniqueCategoryCode(requestedCode: string, excludeId?: string): Promise<string> {
+  const base = requestedCode.replace(/[^A-Z0-9]/g, '').toUpperCase().slice(0, 8) || 'CAT';
+  let candidate = base;
+  let suffix = 1;
+
+  while (true) {
+    const existing = await prisma.category.findFirst({
+      where: {
+        code: { equals: candidate, mode: 'insensitive' },
+        ...(excludeId ? { id: { not: excludeId } } : {})
+      }
+    });
+    if (!existing) return candidate;
+    candidate = `${base.slice(0, 6)}${suffix}`;
+    suffix += 1;
+  }
+}
+
+async function resolveCategoryForProduct(data: {
+  categoryId?: string;
+  categorySlug?: string;
+  category?: string;
+}) {
+  if (data.categoryId) {
+    const byId = await prisma.category.findUnique({ where: { id: data.categoryId } });
+    if (!byId) throw new ApiError(404, 'Selected category not found');
+    return byId;
+  }
+
+  const lookup = (data.categorySlug || data.category || '').trim();
+  if (!lookup) {
+    throw new ApiError(400, 'Product category is required');
+  }
+
+  const matched = await prisma.category.findFirst({
+    where: {
+      OR: [
+        { slug: { equals: lookup, mode: 'insensitive' } },
+        { code: { equals: lookup, mode: 'insensitive' } },
+        { name: { equals: lookup, mode: 'insensitive' } },
+        { id: lookup }
+      ]
+    }
+  });
+
+  return matched;
+}
+
 export const adminService = {
+  // ── Categories CRUD ────────────────────────────────────────
+  async getAllCategories() {
+    const categories = await prisma.category.findMany({
+      orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+      include: {
+        _count: { select: { products: true } }
+      }
+    });
+    return categories.map(serializeCategory);
+  },
+
+  async createCategory(data: {
+    name: string;
+    slug?: string;
+    code?: string;
+    description?: string;
+    accentColor?: string;
+    imageUrl?: string;
+    isJewelry?: boolean;
+    supportsConfigurator?: boolean;
+    displayOrder?: number;
+    isActive?: boolean;
+  }) {
+    const name = data.name.trim();
+    const slug = slugify(data.slug || name);
+    if (!slug) {
+      throw new ApiError(400, 'Category slug could not be derived from name');
+    }
+    if (RESERVED_CATEGORY_SLUGS.has(slug)) {
+      throw new ApiError(400, `Category slug '${slug}' is reserved`);
+    }
+
+    const existingDuplicate = await prisma.category.findFirst({
+      where: {
+        OR: [
+          { name: { equals: name, mode: 'insensitive' } },
+          { slug: { equals: slug, mode: 'insensitive' } }
+        ]
+      }
+    });
+    if (existingDuplicate) {
+      if (existingDuplicate.name.toLowerCase() === name.toLowerCase()) {
+        throw new ApiError(409, `A category named '${name}' already exists`);
+      }
+      throw new ApiError(409, `A category with slug '${slug}' already exists`);
+    }
+
+    let code: string;
+    if (data.code?.trim()) {
+      const normalizedCode = data.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!normalizedCode) {
+        throw new ApiError(400, 'Category code must contain alphanumeric characters');
+      }
+      const existingCode = await prisma.category.findFirst({
+        where: { code: { equals: normalizedCode, mode: 'insensitive' } }
+      });
+      if (existingCode) {
+        throw new ApiError(409, `A category with code '${normalizedCode}' already exists`);
+      }
+      code = normalizedCode;
+    } else {
+      code = await resolveUniqueCategoryCode(generateCategoryCode(name, slug));
+    }
+
+    const isJewelry = data.isJewelry ?? false;
+    const supportsConfigurator = data.supportsConfigurator ?? isJewelry;
+
+    const created = await prisma.category.create({
+      data: {
+        name,
+        slug,
+        code,
+        description: data.description?.trim() || '',
+        accentColor: data.accentColor || '#C5A880',
+        imageUrl: data.imageUrl?.trim() || null,
+        isJewelry,
+        supportsConfigurator,
+        displayOrder: data.displayOrder ?? 0,
+        isActive: data.isActive ?? true
+      },
+      include: { _count: { select: { products: true } } }
+    });
+
+    return serializeCategory(created);
+  },
+
+  async updateCategory(
+    id: string,
+    data: {
+      name?: string;
+      slug?: string;
+      code?: string;
+      description?: string;
+      accentColor?: string;
+      imageUrl?: string;
+      isJewelry?: boolean;
+      supportsConfigurator?: boolean;
+      displayOrder?: number;
+      isActive?: boolean;
+    }
+  ) {
+    const existing = await prisma.category.findFirst({
+      where: { OR: [{ id }, { slug: id }] }
+    });
+    if (!existing) throw new ApiError(404, 'Category not found');
+
+    const nextName = data.name !== undefined ? data.name.trim() : existing.name;
+    const nextSlug = data.slug !== undefined ? slugify(data.slug) : existing.slug;
+    if (!nextSlug) throw new ApiError(400, 'Category slug cannot be empty');
+    if (RESERVED_CATEGORY_SLUGS.has(nextSlug)) {
+      throw new ApiError(400, `Category slug '${nextSlug}' is reserved`);
+    }
+
+    const conflict = await prisma.category.findFirst({
+      where: {
+        id: { not: existing.id },
+        OR: [
+          { name: { equals: nextName, mode: 'insensitive' } },
+          { slug: { equals: nextSlug, mode: 'insensitive' } }
+        ]
+      }
+    });
+    if (conflict) {
+      if (conflict.name.toLowerCase() === nextName.toLowerCase()) {
+        throw new ApiError(409, `A category named '${nextName}' already exists`);
+      }
+      throw new ApiError(409, `A category with slug '${nextSlug}' already exists`);
+    }
+
+    let nextCode = existing.code;
+    if (data.code !== undefined && data.code.trim()) {
+      const normalized = data.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!normalized) throw new ApiError(400, 'Category code must be alphanumeric');
+      const codeConflict = await prisma.category.findFirst({
+        where: {
+          id: { not: existing.id },
+          code: { equals: normalized, mode: 'insensitive' }
+        }
+      });
+      if (codeConflict) {
+        throw new ApiError(409, `A category with code '${normalized}' already exists`);
+      }
+      nextCode = normalized;
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const cat = await tx.category.update({
+        where: { id: existing.id },
+        data: {
+          name: nextName,
+          slug: nextSlug,
+          code: nextCode,
+          ...(data.description !== undefined ? { description: data.description.trim() } : {}),
+          ...(data.accentColor !== undefined ? { accentColor: data.accentColor } : {}),
+          ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl.trim() || null } : {}),
+          ...(data.isJewelry !== undefined ? { isJewelry: data.isJewelry } : {}),
+          ...(data.supportsConfigurator !== undefined
+            ? { supportsConfigurator: data.supportsConfigurator }
+            : {}),
+          ...(data.displayOrder !== undefined ? { displayOrder: data.displayOrder } : {}),
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {})
+        },
+        include: { _count: { select: { products: true } } }
+      });
+
+      if (nextCode !== existing.code) {
+        await tx.baseProduct.updateMany({
+          where: { categoryId: existing.id },
+          data: { category: nextCode }
+        });
+      }
+
+      return cat;
+    });
+
+    return serializeCategory(updated);
+  },
+
+  async deleteCategory(id: string) {
+    const existing = await prisma.category.findFirst({
+      where: { OR: [{ id }, { slug: id }] },
+      include: { _count: { select: { products: true } } }
+    });
+    if (!existing) throw new ApiError(404, 'Category not found');
+
+    if (existing._count.products > 0) {
+      throw new ApiError(
+        409,
+        `Cannot delete '${existing.name}' because ${existing._count.products} product(s) belong to it. Reassign or delete those products first, or mark the category inactive.`
+      );
+    }
+
+    await prisma.category.delete({ where: { id: existing.id } });
+    return { success: true, message: `Category '${existing.name}' deleted` };
+  },
+
   // ── Products CRUD ──────────────────────────────────────────
   async getAllProducts() {
-    return prisma.baseProduct.findMany({
+    const products = await prisma.baseProduct.findMany({
+      include: { categoryRef: true },
       orderBy: { createdAt: 'desc' }
     });
+    return products.map(serializeProduct);
   },
 
   async createProduct(data: any) {
-    const slug = data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const slug = slugify(data.slug || data.name);
+    if (!slug) {
+      throw new ApiError(400, 'Product slug is required');
+    }
     const existing = await prisma.baseProduct.findUnique({ where: { slug } });
     if (existing) {
       throw new ApiError(409, `Product with slug '${slug}' already exists`);
     }
 
-    return prisma.baseProduct.create({
+    const matchedCategory = await resolveCategoryForProduct(data);
+    const categoryCode = matchedCategory
+      ? matchedCategory.code
+      : (data.category || 'STD').toUpperCase();
+    const isConfigurable =
+      data.isConfigurable !== undefined
+        ? Boolean(data.isConfigurable)
+        : matchedCategory
+          ? matchedCategory.supportsConfigurator
+          : true;
+
+    const effectivePrice =
+      data.price !== undefined
+        ? Number(data.price)
+        : Number(data.baseCraftsmanshipFee ?? 0);
+
+    const created = await prisma.baseProduct.create({
       data: {
         slug,
         name: data.name,
-        category: data.category,
-        style: data.style,
-        shortDescription: data.shortDescription,
-        baseCraftsmanshipFee: Number(data.baseCraftsmanshipFee || 500),
-        metalWeightGrams: Number(data.metalWeightGrams || 4.0),
-        availableMetals: data.availableMetals ?? ['9K', '14K', '18K', 'PT950'],
-        availableMetalColors: data.availableMetalColors ?? ['YG', 'WG', 'RG'],
-        availableStones: data.availableStones ?? ['WLD', 'SAP', 'EMR', 'RBY'],
-        availableCuts: data.availableCuts ?? ['RND', 'OV', 'EMC'],
-        availableSettings: data.availableSettings ?? ['CLW', 'BEZ'],
-        availableCaratWeights: data.availableCaratWeights ?? [0.5, 1.0, 1.5, 2.0],
-        defaultConfig: data.defaultConfig ?? {},
+        category: categoryCode,
+        categoryId: matchedCategory?.id ?? null,
+        style: data.style || (isConfigurable ? 'SL' : 'STD'),
+        shortDescription: data.shortDescription ?? '',
+        price: effectivePrice,
+        baseCraftsmanshipFee:
+          data.baseCraftsmanshipFee !== undefined
+            ? Number(data.baseCraftsmanshipFee)
+            : effectivePrice,
+        metalWeightGrams:
+          data.metalWeightGrams !== undefined
+            ? Number(data.metalWeightGrams)
+            : 0,
+        availableMetals:
+          data.availableMetals ??
+          (isConfigurable ? ['9K', '14K', '18K', 'PT950'] : []),
+        availableMetalColors:
+          data.availableMetalColors ??
+          (isConfigurable ? ['YG', 'WG', 'RG'] : []),
+        availableStones:
+          data.availableStones ??
+          (isConfigurable ? ['WLD', 'SAP', 'EMR', 'RBY'] : []),
+        availableCuts:
+          data.availableCuts ??
+          (isConfigurable ? ['RND', 'OV', 'EMC'] : []),
+        availableSettings:
+          data.availableSettings ??
+          (isConfigurable ? ['CLW', 'BEZ'] : []),
+        availableCaratWeights:
+          data.availableCaratWeights ??
+          (isConfigurable ? [0.5, 1.0, 1.5, 2.0] : []),
+        defaultConfig:
+          data.defaultConfig ??
+          (isConfigurable
+            ? {
+                category: categoryCode,
+                style: data.style || 'SL',
+                setting: data.availableSettings?.[0] ?? 'CLW',
+                cut: data.availableCuts?.[0] ?? 'RND',
+                caratWeight: data.availableCaratWeights?.[0] ?? 1.0,
+                metalPurity: data.availableMetals?.[0] ?? '18K',
+                metalColor: data.availableMetalColors?.[0] ?? 'YG',
+                stone: data.availableStones?.[0] ?? 'WLD',
+                orientation: 'NS',
+                stoneCount: 1,
+                quantity: 1
+              }
+            : {
+                category: categoryCode,
+                style: data.style || 'STD',
+                quantity: 1
+              }),
+        isConfigurable,
+        sku: data.sku?.trim() || null,
+        stockQuantity:
+          data.stockQuantity !== undefined && data.stockQuantity !== null
+            ? Number(data.stockQuantity)
+            : null,
+        specifications: data.specifications ?? undefined,
         imagePlaceholderColor: data.imagePlaceholderColor ?? '#C5A880',
-        studioImageUrl: data.studioImageUrl,
-        lifestyleImageUrl: data.lifestyleImageUrl,
+        studioImageUrl: data.studioImageUrl?.trim() || null,
+        lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null,
         tags: data.tags ?? [],
         isActive: data.isActive !== undefined ? data.isActive : true,
         isBestseller: data.isBestseller ?? false,
         isNew: data.isNew ?? false
-      }
+      },
+      include: { categoryRef: true }
     });
+
+    return serializeProduct(created);
   },
 
   async updateProduct(id: string, data: any) {
@@ -52,24 +375,71 @@ export const adminService = {
     });
     if (!product) throw new ApiError(404, 'Product not found');
 
-    return prisma.baseProduct.update({
+    let nextSlug = product.slug;
+    if (data.slug !== undefined && data.slug.trim()) {
+      nextSlug = slugify(data.slug);
+      if (nextSlug !== product.slug) {
+        const slugConflict = await prisma.baseProduct.findFirst({
+          where: { slug: nextSlug, id: { not: product.id } }
+        });
+        if (slugConflict) {
+          throw new ApiError(409, `Product with slug '${nextSlug}' already exists`);
+        }
+      }
+    }
+
+    let nextCategoryCode = product.category;
+    let nextCategoryId = product.categoryId;
+    if (data.categoryId || data.categorySlug || data.category) {
+      const matched = await resolveCategoryForProduct(data);
+      if (matched) {
+        nextCategoryCode = matched.code;
+        nextCategoryId = matched.id;
+      } else if (data.category) {
+        nextCategoryCode = data.category.toUpperCase();
+        nextCategoryId = null;
+      }
+    }
+
+    const updated = await prisma.baseProduct.update({
       where: { id: product.id },
       data: {
-        ...(data.name ? { name: data.name } : {}),
-        ...(data.shortDescription ? { shortDescription: data.shortDescription } : {}),
-        ...(data.baseCraftsmanshipFee !== undefined ? { baseCraftsmanshipFee: Number(data.baseCraftsmanshipFee) } : {}),
+        slug: nextSlug,
+        category: nextCategoryCode,
+        categoryId: nextCategoryId,
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.style !== undefined ? { style: data.style } : {}),
+        ...(data.shortDescription !== undefined ? { shortDescription: data.shortDescription } : {}),
+        ...(data.price !== undefined ? { price: Number(data.price) } : {}),
+        ...(data.baseCraftsmanshipFee !== undefined
+          ? { baseCraftsmanshipFee: Number(data.baseCraftsmanshipFee) }
+          : data.price !== undefined && !product.isConfigurable
+            ? { baseCraftsmanshipFee: Number(data.price) }
+            : {}),
         ...(data.metalWeightGrams !== undefined ? { metalWeightGrams: Number(data.metalWeightGrams) } : {}),
-        ...(data.availableMetals ? { availableMetals: data.availableMetals } : {}),
-        ...(data.availableMetalColors ? { availableMetalColors: data.availableMetalColors } : {}),
-        ...(data.availableStones ? { availableStones: data.availableStones } : {}),
-        ...(data.availableCuts ? { availableCuts: data.availableCuts } : {}),
-        ...(data.availableSettings ? { availableSettings: data.availableSettings } : {}),
-        ...(data.availableCaratWeights ? { availableCaratWeights: data.availableCaratWeights } : {}),
+        ...(data.availableMetals !== undefined ? { availableMetals: data.availableMetals } : {}),
+        ...(data.availableMetalColors !== undefined ? { availableMetalColors: data.availableMetalColors } : {}),
+        ...(data.availableStones !== undefined ? { availableStones: data.availableStones } : {}),
+        ...(data.availableCuts !== undefined ? { availableCuts: data.availableCuts } : {}),
+        ...(data.availableSettings !== undefined ? { availableSettings: data.availableSettings } : {}),
+        ...(data.availableCaratWeights !== undefined ? { availableCaratWeights: data.availableCaratWeights } : {}),
+        ...(data.defaultConfig !== undefined ? { defaultConfig: data.defaultConfig } : {}),
+        ...(data.isConfigurable !== undefined ? { isConfigurable: Boolean(data.isConfigurable) } : {}),
+        ...(data.sku !== undefined ? { sku: data.sku?.trim() || null } : {}),
+        ...(data.stockQuantity !== undefined ? { stockQuantity: data.stockQuantity } : {}),
+        ...(data.specifications !== undefined ? { specifications: data.specifications } : {}),
+        ...(data.imagePlaceholderColor !== undefined ? { imagePlaceholderColor: data.imagePlaceholderColor } : {}),
+        ...(data.studioImageUrl !== undefined ? { studioImageUrl: data.studioImageUrl?.trim() || null } : {}),
+        ...(data.lifestyleImageUrl !== undefined ? { lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null } : {}),
+        ...(data.tags !== undefined ? { tags: data.tags } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         ...(data.isBestseller !== undefined ? { isBestseller: data.isBestseller } : {}),
         ...(data.isNew !== undefined ? { isNew: data.isNew } : {})
-      }
+      },
+      include: { categoryRef: true }
     });
+
+    return serializeProduct(updated);
   },
 
   async deleteProduct(id: string) {

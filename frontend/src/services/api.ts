@@ -1,5 +1,7 @@
 import axios from 'axios';
 import type {
+  Category,
+  AdminCategoryInput,
   JewelryProduct,
   JewelryConfig,
   Order,
@@ -17,7 +19,7 @@ import type {
   RazorpayVerificationPayload,
   PaymentFailurePayload,
 } from '../types/jewelry';
-import { MOCK_CATALOG } from '../data/mockCatalog';
+import { DEFAULT_CATEGORIES, MOCK_CATALOG } from '../data/mockCatalog';
 import { MOCK_ORDERS, MOCK_SAVED_DESIGNS, MOCK_USER_PROFILE } from '../data/mockUserData';
 
 const BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api/v1' : '/api/v1');
@@ -59,11 +61,21 @@ client.interceptors.request.use((config) => {
 // ---------------------------------------------------------------
 // Fallback-aware API wrapper
 // ---------------------------------------------------------------
-async function withFallback<T>(apiFn: () => Promise<T>, fallback: T): Promise<T> {
+async function withFallback<T>(apiFn: () => Promise<T>, fallback: T | (() => T)): Promise<T> {
   try {
     return await apiFn();
-  } catch {
-    return fallback;
+  } catch (err: any) {
+    // Re-throw real HTTP errors (400/401/403/404/409) when backend responded
+    if (err?.response) {
+      const serverMsg =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        err.message;
+      const wrapped = new Error(serverMsg);
+      (wrapped as any).response = err.response;
+      throw wrapped;
+    }
+    return typeof fallback === 'function' ? (fallback as () => T)() : fallback;
   }
 }
 
@@ -305,28 +317,39 @@ export const authApi = {
     ),
 
   /** 1-click Demo Customer login  (@indiemoxley) */
-  loginAsDemo: (): AuthResponse => {
-    localStorage.setItem('heirest-token', DEMO_TOKEN);
-    localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_USER));
-    return { user: DEMO_USER, token: DEMO_TOKEN };
-  },
+  loginAsDemo: (): Promise<AuthResponse> =>
+    withFallback(
+      async () => (await client.post<AuthResponse>('/auth/demo/customer')).data,
+      () => {
+        localStorage.setItem('heirest-token', DEMO_TOKEN);
+        localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_USER));
+        return { user: DEMO_USER, token: DEMO_TOKEN };
+      }
+    ),
 
   /** 1-click Demo Admin login  (admin@heirest.com) */
-  loginAsAdmin: (): AuthResponse => {
-    localStorage.setItem('heirest-token', DEMO_ADMIN_TOKEN);
-    localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_ADMIN));
-    return { user: DEMO_ADMIN, token: DEMO_ADMIN_TOKEN };
-  },
+  loginAsAdmin: (): Promise<AuthResponse> =>
+    withFallback(
+      async () => (await client.post<AuthResponse>('/auth/demo/admin')).data,
+      () => {
+        localStorage.setItem('heirest-token', DEMO_ADMIN_TOKEN);
+        localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_ADMIN));
+        return { user: DEMO_ADMIN, token: DEMO_ADMIN_TOKEN };
+      }
+    ),
 
   /** GET /auth/me  — validates token on app load */
   me: (): Promise<User | null> =>
     withFallback(
-      async () => (await client.get<User>('/auth/me')).data,
-      (() => {
+      async () => {
+        const res = await client.get<any>('/auth/me');
+        return res.data?.user ?? res.data;
+      },
+      () => {
         const raw = localStorage.getItem('heirest-auth-user');
         if (!raw) return null;
         try { return JSON.parse(raw) as User; } catch { return null; }
-      })()
+      }
     ),
 
   /** POST /auth/logout */
@@ -341,28 +364,53 @@ export const authApi = {
 };
 
 // ---------------------------------------------------------------
+// Categories API
+// ---------------------------------------------------------------
+export const categoriesApi = {
+  getAll: (): Promise<Category[]> =>
+    withFallback(
+      async () => (await client.get<Category[]>('/catalog/categories')).data,
+      DEFAULT_CATEGORIES
+    ),
+
+  getBySlug: (slug: string): Promise<Category | null> =>
+    withFallback(
+      async () => (await client.get<Category>(`/catalog/categories/${slug}`)).data,
+      () => DEFAULT_CATEGORIES.find((c) => c.slug === slug || c.code === slug.toUpperCase()) ?? null
+    ),
+};
+
+// ---------------------------------------------------------------
 // Products API
 // ---------------------------------------------------------------
 export const productsApi = {
-  getAll: () =>
+  getAll: (params?: { category?: string; search?: string; tag?: string; sort?: string }) =>
     withFallback(
-      async () => (await client.get<JewelryProduct[]>('/products')).data,
+      async () => {
+        const res = await client.get<JewelryProduct[] | { items: JewelryProduct[] }>('/catalog', { params });
+        return Array.isArray(res.data) ? res.data : res.data.items;
+      },
       MOCK_CATALOG
     ),
 
   getBySlug: (slug: string) =>
     withFallback(
-      async () => (await client.get<JewelryProduct>(`/products/${slug}`)).data,
-      MOCK_CATALOG.find((p) => p.slug === slug) ?? null
+      async () => (await client.get<JewelryProduct>(`/catalog/${slug}`)).data,
+      () => MOCK_CATALOG.find((p) => p.slug === slug) ?? null
     ),
 
   getByCategory: (category: string) =>
     withFallback(
       async () =>
-        (await client.get<JewelryProduct[]>(`/products?category=${category}`)).data,
-      category === 'all'
-        ? MOCK_CATALOG
-        : MOCK_CATALOG.filter((p) => p.category === category.toUpperCase().slice(0, 2))
+        (await client.get<JewelryProduct[]>(`/catalog?category=${encodeURIComponent(category)}`)).data,
+      () =>
+        category === 'all'
+          ? MOCK_CATALOG
+          : MOCK_CATALOG.filter(
+              (p) =>
+                p.category.toLowerCase() === category.toLowerCase() ||
+                p.category === category.slice(0, 2).toUpperCase()
+            )
     ),
 };
 
@@ -527,34 +575,63 @@ export const pricingApi = {
 };
 
 // ---------------------------------------------------------------
-// ADMIN API — typed REST methods with local fallback
+// ADMIN API — typed REST methods with offline-only fallback
 // ---------------------------------------------------------------
 export const adminApi = {
-  /** POST /api/v1/admin/products */
-  createProduct: (product: Partial<JewelryProduct>): Promise<JewelryProduct> =>
+  /** GET /api/v1/admin/categories */
+  getCategories: (): Promise<Category[]> =>
     withFallback(
-      async () => (await client.post<JewelryProduct>('/admin/products', product)).data,
-      { ...product, id: `prod-${Date.now()}` } as JewelryProduct
+      async () => (await client.get<Category[]>('/admin/categories')).data,
+      DEFAULT_CATEGORIES
     ),
+
+  /** POST /api/v1/admin/categories */
+  createCategory: async (category: AdminCategoryInput): Promise<Category> => {
+    const res = await client.post<Category>('/admin/categories', category);
+    return res.data;
+  },
+
+  /** PATCH /api/v1/admin/categories/:id */
+  updateCategory: async (id: string, updates: Partial<AdminCategoryInput>): Promise<Category> => {
+    const res = await client.patch<Category>(`/admin/categories/${id}`, updates);
+    return res.data;
+  },
+
+  /** DELETE /api/v1/admin/categories/:id */
+  deleteCategory: async (id: string): Promise<{ success: boolean; message?: string }> => {
+    const res = await client.delete<{ success: boolean; message?: string }>(`/admin/categories/${id}`);
+    return res.data;
+  },
+
+  /** GET /api/v1/admin/products */
+  getProducts: (): Promise<JewelryProduct[]> =>
+    withFallback(
+      async () => (await client.get<JewelryProduct[]>('/admin/products')).data,
+      MOCK_CATALOG
+    ),
+
+  /** POST /api/v1/admin/products */
+  createProduct: async (product: Partial<JewelryProduct>): Promise<JewelryProduct> => {
+    const res = await client.post<JewelryProduct>('/admin/products', product);
+    return res.data;
+  },
 
   /** PUT /api/v1/admin/products/:id */
-  updateProduct: (id: string, updates: Partial<JewelryProduct>): Promise<JewelryProduct> =>
-    withFallback(
-      async () => (await client.put<JewelryProduct>(`/admin/products/${id}`, updates)).data,
-      { id, ...updates } as JewelryProduct
-    ),
+  updateProduct: async (id: string, updates: Partial<JewelryProduct>): Promise<JewelryProduct> => {
+    const res = await client.put<JewelryProduct>(`/admin/products/${id}`, updates);
+    return res.data;
+  },
 
   /** DELETE /api/v1/admin/products/:id */
-  deleteProduct: (id: string): Promise<{ success: boolean }> =>
-    withFallback(
-      async () => (await client.delete<{ success: boolean }>(`/admin/products/${id}`)).data,
-      { success: true }
-    ),
+  deleteProduct: async (id: string): Promise<{ success: boolean }> => {
+    const res = await client.delete<{ success: boolean }>(`/admin/products/${id}`);
+    return res.data;
+  },
 
-  /** PUT /api/v1/admin/pricing-matrix */
+  /** PUT /api/v1/admin/pricing */
   updatePricingMatrix: (rates: PricingRates): Promise<PricingRates> =>
     withFallback(
-      async () => (await client.put<PricingRates>('/admin/pricing-matrix', rates)).data,
+      async () => (await client.put<PricingRates>('/admin/pricing', rates)).data,
       rates
     ),
 
@@ -563,21 +640,21 @@ export const adminApi = {
     withFallback(
       async () =>
         (await client.patch<Order>(`/admin/orders/${orderId}/stage`, { stage })).data,
-      MOCK_ORDERS.find((o) => o.id === orderId) as Order
+      () => MOCK_ORDERS.find((o) => o.id === orderId) as Order
     ),
 
-  /** POST /api/v1/admin/vault/issue-certificate */
+  /** POST /api/v1/admin/vault/issue */
   issueCertificate: (orderId: string): Promise<VaultItem> =>
     withFallback(
       async () =>
-        (await client.post<VaultItem>('/admin/vault/issue-certificate', { orderId })).data,
+        (await client.post<VaultItem>('/admin/vault/issue', { orderId })).data,
       null as unknown as VaultItem
     ),
 
-  /** PUT /api/v1/admin/cms/settings */
+  /** PUT /api/v1/admin/cms */
   updateCmsSettings: (settings: Partial<CmsSettings>): Promise<CmsSettings> =>
     withFallback(
-      async () => (await client.put<CmsSettings>('/admin/cms/settings', settings)).data,
+      async () => (await client.put<CmsSettings>('/admin/cms', settings)).data,
       settings as CmsSettings
     ),
 };

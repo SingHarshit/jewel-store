@@ -2,19 +2,9 @@ import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ChevronRight, Heart } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { MOCK_CATALOG, COMMUNITY_DESIGNS, PRESS_QUOTES } from '../data/mockCatalog';
+import { COMMUNITY_DESIGNS, PRESS_QUOTES } from '../data/mockCatalog';
 import { formatPrice } from '../utils/pricingEngine';
 import { useJewelryStore } from '../store/useJewelryStore';
-
-
-// ─── Category data ────────────────────────────────────────────
-const CATEGORIES = [
-  { id: 'rings',     label: 'Rings',     href: '/collections/rings',     color: '#C5A880' },
-  { id: 'pendants',  label: 'Pendants',  href: '/collections/pendants',  color: '#B8A99A' },
-  { id: 'earrings',  label: 'Earrings',  href: '/collections/earrings',  color: '#D4C5B0' },
-  { id: 'bracelets', label: 'Bracelets', href: '/collections/bracelets', color: '#8C7B6E' },
-  { id: 'necklaces', label: 'Necklaces', href: '/collections/all',       color: '#A8C5C0' },
-];
 
 // ─── Standards tabs ───────────────────────────────────────────
 const STANDARDS = [
@@ -22,7 +12,7 @@ const STANDARDS = [
     number: '01',
     title: 'Craft',
     subtitle: '3rd-Generation Master Jewellers',
-    body: 'Every Heirest piece is handcrafted in our Sydney atelier by third-generation master jewellers with over 60 years of accumulated expertise. We reject mass production categorically. Your piece is touched by human hands at every single stage — from wax model through to final hand polish.',
+    body: 'Every Heliora piece is handcrafted in our Sydney atelier by third-generation master jewellers with over 60 years of accumulated expertise. We reject mass production categorically. Your piece is touched by human hands at every single stage — from wax model through to final hand polish.',
     details: ['Lost-wax casting', 'Hand-setting by master setters', 'Individual QC by senior craftsmen', 'Traditional hand polishing'],
   },
   {
@@ -36,14 +26,14 @@ const STANDARDS = [
     number: '03',
     title: 'Shipping',
     subtitle: 'Insured Global Delivery via DHL Express',
-    body: 'Every Heirest piece ships fully insured at declared value via DHL Express worldwide. Packages are triple-sealed, discreetly marked, and tracked in real-time. We offer complimentary signature-required delivery — because your piece deserves the same security as any vault-worthy object.',
+    body: 'Every Heliora piece ships fully insured at declared value via DHL Express worldwide. Packages are triple-sealed, discreetly marked, and tracked in real-time. We offer complimentary signature-required delivery — because your piece deserves the same security as any vault-worthy object.',
     details: ['Fully insured at declared value', 'DHL Express worldwide', 'Real-time tracking', 'Discreet signature packaging'],
   },
   {
     number: '04',
     title: 'Warranty',
     subtitle: 'Lifetime Warranty & 60-Day Free Resizing',
-    body: 'Every Heirest piece carries a lifetime manufacturing warranty against defect. We also offer complimentary resizing within 60 days of delivery, and annual inspection services to maintain your piece\'s condition. Your piece is an heirloom — we treat it accordingly.',
+    body: 'Every Heliora piece carries a lifetime manufacturing warranty against defect. We also offer complimentary resizing within 60 days of delivery, and annual inspection services to maintain your piece\'s condition. Your piece is an heirloom — we treat it accordingly.',
     details: ['Lifetime manufacturing warranty', '60-day complimentary resize', 'Annual inspection available', 'Digital certificate of authenticity'],
   },
 ];
@@ -51,10 +41,13 @@ const STANDARDS = [
 export default function HomePage() {
   const [activeStandard, setActiveStandard] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
-  const { currency } = useJewelryStore();
+  const { currency, categories, catalog } = useJewelryStore();
   const navigate = useNavigate();
 
-  const bestsellers = MOCK_CATALOG.filter((p) => p.isBestseller).slice(0, 4);
+  const activeCategories = categories.filter((c) => c.isActive !== false);
+  const activeProducts = catalog.filter((p) => p.isActive !== false);
+  const bestsellers = activeProducts.filter((p) => p.isBestseller).slice(0, 4);
+  const featuredProducts = bestsellers.length > 0 ? bestsellers : activeProducts.slice(0, 4);
 
   return (
     <div className="animate-fade-up">
@@ -78,16 +71,20 @@ export default function HomePage() {
           {/* Left — copy */}
           <div>
             <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
-              Fine Jewellery, Authored By You
+              Heliora · Fine Jewellery &amp; Atelier
             </p>
             <h1
-              className="text-6xl md:text-8xl leading-[0.95] mb-8"
+              className="text-6xl md:text-8xl leading-[0.95] mb-4"
               style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300, letterSpacing: '-0.03em' }}
             >
-              Author what<br />
-              <em style={{ color: 'var(--color-champagne)' }}>others</em><br />
-              inherit.
+              Helioraelan
             </h1>
+            <p
+              className="text-xl md:text-2xl italic mb-6"
+              style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 300 }}
+            >
+              Made with Art, Worn with Grace.
+            </p>
             <p
               className="text-lg mb-10 max-w-md leading-relaxed"
               style={{ color: 'rgba(243,241,236,0.65)', fontFamily: 'var(--font-sans)', fontWeight: 300 }}
@@ -217,25 +214,32 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            {CATEGORIES.map((cat) => (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+            {activeCategories.map((cat) => (
               <Link
                 key={cat.id}
-                to={cat.href}
+                to={`/collections/${cat.slug}`}
                 className="group relative overflow-hidden aspect-[3/4] flex flex-col justify-end p-5 transition-all"
-                style={{ backgroundColor: cat.color + '20', border: '1px solid var(--color-hairline)' }}
+                style={{ backgroundColor: (cat.accentColor || '#C5A880') + '20', border: '1px solid var(--color-hairline)' }}
               >
-                {/* Category visual */}
-                <div
-                  className="absolute inset-0 opacity-30 group-hover:opacity-50 transition-opacity"
-                  style={{ background: `radial-gradient(ellipse at 50% 40%, ${cat.color} 0%, transparent 70%)` }}
-                />
+                {cat.imageUrl ? (
+                  <img
+                    src={cat.imageUrl}
+                    alt={cat.name}
+                    className="absolute inset-0 w-full h-full object-cover opacity-35 group-hover:opacity-50 group-hover:scale-105 transition-all duration-500"
+                  />
+                ) : (
+                  <div
+                    className="absolute inset-0 opacity-30 group-hover:opacity-50 transition-opacity"
+                    style={{ background: `radial-gradient(ellipse at 50% 40%, ${cat.accentColor || '#C5A880'} 0%, transparent 70%)` }}
+                  />
+                )}
                 <div className="relative z-10">
                   <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.3rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                    {cat.label}
+                    {cat.name}
                   </p>
                   <div className="flex items-center gap-1 mt-1 section-label opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--color-champagne)' }}>
-                    Configure <ChevronRight size={10} />
+                    {cat.supportsConfigurator ? 'Configure' : 'Explore'} <ChevronRight size={10} />
                   </div>
                 </div>
               </Link>
@@ -261,36 +265,49 @@ export default function HomePage() {
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {bestsellers.map((product) => (
-              <Link
-                key={product.id}
-                to={`/configure/${product.slug}`}
-                className="group block border transition-all hover:border-[var(--color-champagne)]"
-                style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
-              >
-                <div
-                  className="aspect-square flex items-center justify-center overflow-hidden"
-                  style={{ backgroundColor: product.imagePlaceholderColor + '18' }}
+            {featuredProducts.map((product) => {
+              const displayPrice = product.price ?? product.baseCraftsmanshipFee;
+              const isConfigurable = product.isConfigurable !== false;
+              const productHref = isConfigurable ? `/configure/${product.slug}` : `/products/${product.slug}`;
+              return (
+                <Link
+                  key={product.id}
+                  to={productHref}
+                  className="group block border transition-all hover:border-[var(--color-champagne)]"
+                  style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
                 >
                   <div
-                    className="w-24 h-24 rounded-full transition-transform group-hover:scale-110"
-                    style={{ backgroundColor: product.imagePlaceholderColor + '60' }}
-                  />
-                </div>
-                <div className="p-4">
-                  {product.isBestseller && (
-                    <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>Bestseller</p>
-                  )}
-                  <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                    {product.name}
-                  </p>
-                  <p className="text-xs mt-1" style={{ color: 'var(--color-stone)' }}>{product.shortDescription}</p>
-                  <p className="mt-3" style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: 'var(--color-espresso)' }}>
-                    From {formatPrice(product.baseCraftsmanshipFee, currency)}
-                  </p>
-                </div>
-              </Link>
-            ))}
+                    className="aspect-square flex items-center justify-center overflow-hidden"
+                    style={{ backgroundColor: product.imagePlaceholderColor + '18' }}
+                  >
+                    {product.studioImageUrl ? (
+                      <img
+                        src={product.studioImageUrl}
+                        alt={product.name}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className="w-24 h-24 rounded-full transition-transform group-hover:scale-110"
+                        style={{ backgroundColor: product.imagePlaceholderColor + '60' }}
+                      />
+                    )}
+                  </div>
+                  <div className="p-4">
+                    {product.isBestseller && (
+                      <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>Bestseller</p>
+                    )}
+                    <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+                      {product.name}
+                    </p>
+                    <p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-stone)' }}>{product.shortDescription}</p>
+                    <p className="mt-3" style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: 'var(--color-espresso)' }}>
+                      {isConfigurable ? `From ${formatPrice(displayPrice, currency)}` : formatPrice(displayPrice, currency)}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -358,7 +375,7 @@ export default function HomePage() {
                       <span>{design.likes.toLocaleString()}</span>
                     </div>
                     <button
-                      onClick={() => navigate(`/configure/${MOCK_CATALOG.find(p => p.id === design.productId)?.slug}?sku=${design.sku}`)}
+                      onClick={() => navigate(`/configure/${catalog.find(p => p.id === design.productId)?.slug}?sku=${design.sku}`)}
                       className="text-[0.65rem] tracking-widest uppercase font-mono px-3 py-1.5 transition-all border hover:bg-[var(--color-espresso)] hover:text-[var(--color-ivory)] hover:border-[var(--color-espresso)]"
                       style={{ borderColor: 'var(--color-champagne)', color: 'var(--color-champagne)' }}
                     >

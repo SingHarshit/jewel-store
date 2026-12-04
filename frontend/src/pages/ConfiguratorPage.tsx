@@ -1,18 +1,39 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ShoppingBag, Bookmark, Info, X, Check } from 'lucide-react';
+import { ShoppingBag, Bookmark, Info, X, Check, Plus, Minus, PackageCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import JewelryViewport from '../components/configurator/JewelryViewport';
-import { MOCK_CATALOG, getProductBySlug } from '../data/mockCatalog';
-import { decodeSkuToConfig, encodeSkuFromConfig, METAL_PURITY_LABELS, METAL_COLOR_LABELS, STONE_LABELS, CUT_LABELS, SETTING_LABELS, CATEGORY_LABELS } from '../utils/skuEngine';
-import { calculatePriceUSD, formatPrice, formatBNPL, estimatedCompletionDate, CURRENCY_RATES } from '../utils/pricingEngine';
-import { useJewelryStore } from '../store/useJewelryStore';
-import type { JewelryConfig, MetalPurity, MetalColor, StoneType, Orientation, ViewMode } from '../types/jewelry';
+import { productsApi } from '../services/api';
+import {
+  decodeSkuToConfig,
+  encodeSkuFromConfig,
+  METAL_PURITY_LABELS,
+  METAL_COLOR_LABELS,
+  STONE_LABELS,
+  CUT_LABELS,
+  SETTING_LABELS,
+  CATEGORY_LABELS,
+} from '../utils/skuEngine';
+import {
+  formatPrice,
+  formatBNPL,
+  estimatedCompletionDate,
+  CURRENCY_RATES,
+} from '../utils/pricingEngine';
+import { calculatePriceUSDWithRates, useJewelryStore } from '../store/useJewelryStore';
+import type {
+  JewelryConfig,
+  JewelryProduct,
+  MetalPurity,
+  MetalColor,
+  StoneType,
+  Orientation,
+  ViewMode,
+} from '../types/jewelry';
 
 // ─── Ring sizes (UK + US) ────────────────────────────────────
 const RING_SIZES = ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'];
 const CHAIN_LENGTHS = [16, 18, 20, 22, 24];
-
 
 // ─── Metal config ─────────────────────────────────────────────
 const METAL_PURITIES: MetalPurity[] = ['9K', '14K', '18K', 'PT950'];
@@ -37,7 +58,19 @@ const STONE_COLORS_UI: Record<StoneType, string> = {
   OPA: '#E8D0F8',
 };
 
-
+const FALLBACK_CONFIG: JewelryConfig = {
+  category: 'RG',
+  style: '5S',
+  setting: 'CLW',
+  cut: 'OV',
+  caratWeight: 1.0,
+  metalPurity: '18K',
+  metalColor: 'YG',
+  stone: 'WLD',
+  orientation: 'NS',
+  stoneCount: 1,
+  quantity: 1,
+};
 
 // ─── Auth-gate Save modal (shown to guests) ───────────────────
 function AuthGateSaveModal({ sku, onClose }: { sku: string; onClose: () => void }) {
@@ -94,14 +127,14 @@ function SizingKitModal({ onClose, onAddToCart }: { onClose: () => void; onAddTo
         <button onClick={onClose} className="absolute top-4 right-4 opacity-40 hover:opacity-100"><X size={18} /></button>
         <p className="section-label mb-2" style={{ color: 'var(--color-champagne)' }}>Find Your Perfect Size</p>
         <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', fontWeight: 300, color: 'var(--color-espresso)' }}>
-          Heirest Ring Sizing Kit
+          Heliora Ring Sizing Kit
         </h3>
         <p className="text-sm mt-3 mb-6 leading-relaxed" style={{ color: 'var(--color-stone)' }}>
-          Our precision aluminium sizer set includes 12 half-size rings from D to T (UK sizing). 
+          Our precision aluminium sizer set includes 12 half-size rings from D to T (UK sizing).
           The $19 is fully redeemable as a store credit on any ring purchase — essentially free.
         </p>
         <ul className="space-y-2 mb-6">
-          {['12 precision half-sizes (D–T UK)', 'Comfortable aluminium', '$19 fully redeemable as credit', 'Free standard shipping'].map(item => (
+          {['12 precision half-sizes (D–T UK)', 'Comfortable aluminium', '$19 fully redeemable as credit', 'Free standard shipping'].map((item) => (
             <li key={item} className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-espresso)' }}>
               <Check size={14} style={{ color: 'var(--color-champagne)' }} />
               {item}
@@ -123,23 +156,78 @@ function SizingKitModal({ onClose, onAddToCart }: { onClose: () => void; onAddTo
 export default function ConfiguratorPage() {
   const { slug } = useParams<{ slug: string }>();
   const [searchParams] = useSearchParams();
-  const { currency, addToCart, saveDesign, isAuthenticated, authUser } = useJewelryStore();
+  const {
+    currency,
+    addToCart,
+    saveDesign,
+    isAuthenticated,
+    authUser,
+    catalog,
+    categories,
+    pricingRates,
+  } = useJewelryStore();
 
-  const product = slug ? getProductBySlug(slug) : MOCK_CATALOG[0];
+  const storeProduct = useMemo(() => {
+    if (!slug) return catalog[0];
+    return catalog.find((p) => p.slug === slug || p.id === slug);
+  }, [catalog, slug]);
+
+  const [fetchedProduct, setFetchedProduct] = useState<JewelryProduct | null>(null);
+  const [loadingProduct, setLoadingProduct] = useState(false);
+
+  useEffect(() => {
+    if (!storeProduct && slug) {
+      setLoadingProduct(true);
+      productsApi
+        .getBySlug(slug)
+        .then((p) => setFetchedProduct(p))
+        .catch(() => setFetchedProduct(null))
+        .finally(() => setLoadingProduct(false));
+    } else {
+      setFetchedProduct(null);
+    }
+  }, [storeProduct, slug]);
+
+  const product = storeProduct ?? fetchedProduct;
+
+  const productCategory = useMemo(() => {
+    if (!product) return null;
+    if (product.categoryRef) return product.categoryRef;
+    return (
+      categories.find(
+        (c) =>
+          c.id === product.categoryId ||
+          c.code.toUpperCase() === product.category.toUpperCase() ||
+          c.slug.toLowerCase() === product.category.toLowerCase()
+      ) ?? null
+    );
+  }, [product, categories]);
+
+  const isConfigurable = useMemo(() => {
+    if (!product) return false;
+    if (product.isConfigurable !== undefined) return product.isConfigurable;
+    return productCategory ? productCategory.supportsConfigurator : true;
+  }, [product, productCategory]);
 
   // Build initial config from URL SKU param or product default
   const initConfig = useCallback((): JewelryConfig => {
+    const base = { ...FALLBACK_CONFIG, ...(product?.defaultConfig ?? {}) };
+    if (product) {
+      base.category = product.category;
+      base.style = product.style || 'STD';
+    }
     const skuParam = searchParams.get('sku');
     if (skuParam && product) {
       const decoded = decodeSkuToConfig(skuParam);
-      if (decoded) return { ...product.defaultConfig, ...decoded };
+      if (decoded) return { ...base, ...decoded };
     }
-    return product?.defaultConfig ?? MOCK_CATALOG[0].defaultConfig;
+    return base;
   }, [product, searchParams]);
 
   const [config, setConfig] = useState<JewelryConfig>(initConfig);
   const [viewMode, setViewMode] = useState<ViewMode>('front');
-  const [showSaveModal, setShowSaveModal] = useState(false);   // auth-gate modal for guests
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [showSaveModal, setShowSaveModal] = useState(false);
   const [showSizingKit, setShowSizingKit] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
@@ -147,7 +235,16 @@ export default function ConfiguratorPage() {
   // Re-init when slug or sku changes
   useEffect(() => {
     setConfig(initConfig());
+    setActiveImageIdx(0);
   }, [initConfig]);
+
+  if (loadingProduct) {
+    return (
+      <div className="max-w-screen-xl mx-auto px-8 py-20 text-center">
+        <p className="section-label" style={{ color: 'var(--color-stone)' }}>Loading piece...</p>
+      </div>
+    );
+  }
 
   if (!product) {
     return (
@@ -160,9 +257,8 @@ export default function ConfiguratorPage() {
     );
   }
 
-  const sku = encodeSkuFromConfig(config);
-  const priceUSD = calculatePriceUSD(config, product.baseCraftsmanshipFee, product.metalWeightGrams);
-  const completion = estimatedCompletionDate(config);
+  const categorySlug = productCategory?.slug ?? product.category.toLowerCase();
+  const categoryName = productCategory?.name ?? CATEGORY_LABELS[product.category] ?? product.category;
 
   const update = (patch: Partial<JewelryConfig>) => setConfig((c) => ({ ...c, ...patch }));
 
@@ -172,14 +268,216 @@ export default function ConfiguratorPage() {
     setTimeout(() => setAddedFeedback(false), 2000);
   };
 
+  // ── Non-configurable / Standard Product Detail View ──────────
+  if (!isConfigurable) {
+    const unitPriceUSD = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
+    const totalPriceUSD = unitPriceUSD * (config.quantity || 1);
+    const images = [product.studioImageUrl, product.lifestyleImageUrl].filter(Boolean) as string[];
+    const specEntries = product.specifications
+      ? Object.entries(product.specifications).filter(([, v]) => String(v ?? '').trim() !== '')
+      : [];
+
+    return (
+      <div className="max-w-screen-xl mx-auto px-4 md:px-8 py-8 animate-fade-up">
+        {/* Breadcrumb */}
+        <nav className="flex flex-wrap items-center gap-2 mb-6 section-label" style={{ color: 'var(--color-stone)' }}>
+          <Link to="/collections/all" className="hover:opacity-60 transition-opacity">Collection</Link>
+          <span>/</span>
+          <Link to={`/collections/${categorySlug}`} className="hover:opacity-60 transition-opacity">
+            {categoryName}
+          </Link>
+          <span>/</span>
+          <span style={{ color: 'var(--color-espresso)' }}>{product.name}</span>
+        </nav>
+
+        <div className="grid lg:grid-cols-2 gap-8 xl:gap-14">
+          {/* Left: Product visual / gallery */}
+          <div>
+            <div
+              className="aspect-square flex items-center justify-center overflow-hidden border relative"
+              style={{
+                backgroundColor: product.imagePlaceholderColor + '18',
+                borderColor: 'var(--color-hairline)',
+              }}
+            >
+              {images.length > 0 ? (
+                <img
+                  src={images[activeImageIdx] ?? images[0]}
+                  alt={product.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-4 p-8 text-center">
+                  <div
+                    className="w-36 h-36 rounded-full"
+                    style={{ backgroundColor: product.imagePlaceholderColor + '55' }}
+                  />
+                  <span className="section-label" style={{ color: 'var(--color-stone)' }}>
+                    {categoryName}
+                  </span>
+                </div>
+              )}
+
+              <div className="absolute top-4 left-4 flex gap-2">
+                {product.isNew && (
+                  <span className="sku-badge" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)', borderColor: 'var(--color-espresso)' }}>
+                    New
+                  </span>
+                )}
+                {product.isBestseller && (
+                  <span className="sku-badge" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}>
+                    Bestseller
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {images.length > 1 && (
+              <div className="flex gap-3 mt-3">
+                {images.map((img, idx) => (
+                  <button
+                    key={img}
+                    onClick={() => setActiveImageIdx(idx)}
+                    className="w-20 h-20 border overflow-hidden transition-all"
+                    style={{
+                      borderColor: activeImageIdx === idx ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                    }}
+                  >
+                    <img src={img} alt={`${product.name} view ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Product Details & Add to Bag */}
+          <div className="space-y-6">
+            <div>
+              <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>
+                {categoryName}
+              </p>
+              <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.75rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+                {product.name}
+              </h1>
+
+              <div className="flex items-baseline gap-3 mt-4">
+                <span style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+                  {formatPrice(unitPriceUSD, currency)}
+                </span>
+                <span className="text-xs font-mono" style={{ color: 'var(--color-stone)' }}>
+                  or 4× {formatBNPL(unitPriceUSD, currency)}
+                </span>
+              </div>
+
+              {product.sku && (
+                <div className="sku-badge mt-3">{product.sku}</div>
+              )}
+
+              <p className="mt-5 leading-relaxed text-base" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)', fontWeight: 300 }}>
+                {product.shortDescription}
+              </p>
+            </div>
+
+            {product.stockQuantity !== null && product.stockQuantity !== undefined && (
+              <div className="flex items-center gap-2 text-xs font-mono" style={{ color: product.stockQuantity > 0 ? '#2D8A5A' : '#CC2244' }}>
+                <PackageCheck size={14} />
+                {product.stockQuantity > 0
+                  ? `In stock (${product.stockQuantity} available)`
+                  : 'Currently out of stock'}
+              </div>
+            )}
+
+            {specEntries.length > 0 && (
+              <div className="border-t pt-6" style={{ borderColor: 'var(--color-hairline)' }}>
+                <p className="section-label mb-4">Specifications</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {specEntries.map(([key, val]) => (
+                    <div key={key} className="p-3 border" style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}>
+                      <p className="section-label mb-1">{key}</p>
+                      <p className="text-sm" style={{ color: 'var(--color-espresso)', fontFamily: 'var(--font-sans)' }}>{val}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Quantity & Optional Note */}
+            <div className="border-t pt-6 space-y-5" style={{ borderColor: 'var(--color-hairline)' }}>
+              <div>
+                <p className="section-label mb-3">Quantity</p>
+                <div className="inline-flex items-center border" style={{ borderColor: 'var(--color-hairline)' }}>
+                  <button
+                    onClick={() => update({ quantity: Math.max(1, (config.quantity || 1) - 1) })}
+                    className="w-10 h-10 flex items-center justify-center hover:bg-[var(--color-ivory)] transition-colors"
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <span className="w-12 text-center font-mono text-sm">{config.quantity || 1}</span>
+                  <button
+                    onClick={() => update({ quantity: (config.quantity || 1) + 1 })}
+                    className="w-10 h-10 flex items-center justify-center hover:bg-[var(--color-ivory)] transition-colors"
+                    aria-label="Increase quantity"
+                  >
+                    <Plus size={14} />
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="section-label mb-2">Personalisation / Gift Note (optional)</p>
+                <input
+                  type="text"
+                  maxLength={60}
+                  placeholder="Optional gift note or custom instruction..."
+                  className="input-underline"
+                  value={config.engraving ?? ''}
+                  onChange={(e) => update({ engraving: e.target.value || undefined })}
+                />
+              </div>
+
+              {product.tags && product.tags.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {product.tags.map((tag) => (
+                    <span key={tag} className="sku-badge">{tag}</span>
+                  ))}
+                </div>
+              )}
+
+              <button
+                onClick={handleAddToCart}
+                disabled={product.stockQuantity === 0}
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
+              >
+                <ShoppingBag size={15} />
+                {addedFeedback
+                  ? 'Added to Bag!'
+                  : `Add to Bag — ${formatPrice(totalPriceUSD, currency)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Configurable Fine Jewelry View (preserved intact) ────────
+  const sku = encodeSkuFromConfig(config);
+  const priceUSD = calculatePriceUSDWithRates(
+    config,
+    product.baseCraftsmanshipFee,
+    product.metalWeightGrams,
+    pricingRates
+  );
+  const completion = estimatedCompletionDate(config);
+
   const handleSaveClick = () => {
     if (isAuthenticated && authUser) {
-      // Directly save, using authenticated handle
       saveDesign(product.id, product.name, config, authUser.authorHandle);
       setSavedFeedback(true);
       setTimeout(() => setSavedFeedback(false), 2500);
     } else {
-      // Show auth-gate modal — opens AuthDrawer after dismissal
       setShowSaveModal(true);
     }
   };
@@ -190,8 +488,8 @@ export default function ConfiguratorPage() {
       <nav className="flex items-center gap-2 mb-6 section-label" style={{ color: 'var(--color-stone)' }}>
         <Link to="/collections/all" className="hover:opacity-60 transition-opacity">Collection</Link>
         <span>/</span>
-        <Link to={`/collections/${product.category.toLowerCase()}`} className="hover:opacity-60 transition-opacity">
-          {CATEGORY_LABELS[product.category]}
+        <Link to={`/collections/${categorySlug}`} className="hover:opacity-60 transition-opacity">
+          {categoryName}
         </Link>
         <span>/</span>
         <span style={{ color: 'var(--color-espresso)' }}>{product.name}</span>
@@ -229,7 +527,7 @@ export default function ConfiguratorPage() {
           {/* Product header */}
           <div>
             <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>
-              {CATEGORY_LABELS[product.category]}
+              {categoryName}
             </p>
             <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
               {product.name}
@@ -240,168 +538,180 @@ export default function ConfiguratorPage() {
           </div>
 
           {/* ─ Metal Purity ─────────────────────────────────── */}
-          <ConfigSection title="Metal Purity">
-            <div className="flex flex-wrap gap-2">
-              {METAL_PURITIES.filter(p => product.availableMetals.includes(p)).map((purity) => (
-                <button
-                  key={purity}
-                  onClick={() => update({ metalPurity: purity })}
-                  className="px-4 py-2 text-[0.7rem] tracking-widest uppercase font-mono transition-all border"
-                  style={{
-                    borderColor: config.metalPurity === purity ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                    backgroundColor: config.metalPurity === purity ? 'var(--color-espresso)' : 'transparent',
-                    color: config.metalPurity === purity ? 'var(--color-ivory)' : 'var(--color-stone)',
-                  }}
-                >
-                  {METAL_PURITY_LABELS[purity]}
-                </button>
-              ))}
-            </div>
-          </ConfigSection>
+          {product.availableMetals.length > 0 && (
+            <ConfigSection title="Metal Purity">
+              <div className="flex flex-wrap gap-2">
+                {METAL_PURITIES.filter((p) => product.availableMetals.includes(p)).map((purity) => (
+                  <button
+                    key={purity}
+                    onClick={() => update({ metalPurity: purity })}
+                    className="px-4 py-2 text-[0.7rem] tracking-widest uppercase font-mono transition-all border"
+                    style={{
+                      borderColor: config.metalPurity === purity ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                      backgroundColor: config.metalPurity === purity ? 'var(--color-espresso)' : 'transparent',
+                      color: config.metalPurity === purity ? 'var(--color-ivory)' : 'var(--color-stone)',
+                    }}
+                  >
+                    {METAL_PURITY_LABELS[purity]}
+                  </button>
+                ))}
+              </div>
+            </ConfigSection>
+          )}
 
           {/* ─ Metal Color ─────────────────────────────────── */}
-          <ConfigSection title="Metal Color">
-            <div className="flex gap-4">
-              {METAL_COLORS.filter(mc => product.availableMetalColors.includes(mc)).map((mc) => (
-                <button
-                  key={mc}
-                  onClick={() => update({ metalColor: mc })}
-                  title={METAL_COLOR_LABELS[mc]}
-                  className="flex flex-col items-center gap-2"
-                >
-                  <div
-                    className="w-9 h-9 rounded-full transition-transform hover:scale-110"
-                    style={{
-                      background: `radial-gradient(circle at 35% 35%, ${METAL_SWATCH[mc][0]}, ${METAL_SWATCH[mc][1]})`,
-                      border: `3px solid ${config.metalColor === mc ? 'var(--color-espresso)' : 'transparent'}`,
-                      outline: config.metalColor === mc ? '1px solid var(--color-hairline)' : 'none',
-                      outlineOffset: '3px',
-                    }}
-                  />
-                  <span
-                    className="text-[0.6rem] tracking-widest uppercase font-mono"
-                    style={{ color: config.metalColor === mc ? 'var(--color-espresso)' : 'var(--color-stone)' }}
+          {product.availableMetalColors.length > 0 && (
+            <ConfigSection title="Metal Color">
+              <div className="flex gap-4">
+                {METAL_COLORS.filter((mc) => product.availableMetalColors.includes(mc)).map((mc) => (
+                  <button
+                    key={mc}
+                    onClick={() => update({ metalColor: mc })}
+                    title={METAL_COLOR_LABELS[mc]}
+                    className="flex flex-col items-center gap-2"
                   >
-                    {mc}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </ConfigSection>
+                    <div
+                      className="w-9 h-9 rounded-full transition-transform hover:scale-110"
+                      style={{
+                        background: `radial-gradient(circle at 35% 35%, ${METAL_SWATCH[mc][0]}, ${METAL_SWATCH[mc][1]})`,
+                        border: `3px solid ${config.metalColor === mc ? 'var(--color-espresso)' : 'transparent'}`,
+                        outline: config.metalColor === mc ? '1px solid var(--color-hairline)' : 'none',
+                        outlineOffset: '3px',
+                      }}
+                    />
+                    <span
+                      className="text-[0.6rem] tracking-widest uppercase font-mono"
+                      style={{ color: config.metalColor === mc ? 'var(--color-espresso)' : 'var(--color-stone)' }}
+                    >
+                      {mc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </ConfigSection>
+          )}
 
           {/* ─ Stone Type ──────────────────────────────────── */}
-          <ConfigSection title="Stone & Origin">
-            <div className="grid grid-cols-2 gap-2">
-              {product.availableStones.map((stone) => (
-                <button
-                  key={stone}
-                  onClick={() => update({ stone })}
-                  className="flex items-center gap-3 px-3 py-2.5 border transition-all text-left"
-                  style={{
-                    borderColor: config.stone === stone ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                    backgroundColor: config.stone === stone ? 'var(--color-espresso)' : 'var(--color-ivory)',
-                  }}
-                >
-                  <div
-                    className="w-4 h-4 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: STONE_COLORS_UI[stone] }}
-                  />
-                  <span
-                    className="text-xs"
+          {product.availableStones.length > 0 && (
+            <ConfigSection title="Stone & Origin">
+              <div className="grid grid-cols-2 gap-2">
+                {product.availableStones.map((stone) => (
+                  <button
+                    key={stone}
+                    onClick={() => update({ stone })}
+                    className="flex items-center gap-3 px-3 py-2.5 border transition-all text-left"
                     style={{
-                      fontFamily: 'var(--font-sans)',
-                      color: config.stone === stone ? 'var(--color-ivory)' : 'var(--color-espresso)',
+                      borderColor: config.stone === stone ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                      backgroundColor: config.stone === stone ? 'var(--color-espresso)' : 'var(--color-ivory)',
                     }}
                   >
-                    {STONE_LABELS[stone]}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </ConfigSection>
-
-          {/* ─ Stone Cut ───────────────────────────────────── */}
-          <ConfigSection title="Stone Cut">
-            <div className="flex flex-wrap gap-2">
-              {product.availableCuts.map((cut) => (
-                <button
-                  key={cut}
-                  onClick={() => update({ cut })}
-                  className="px-3 py-2 text-[0.65rem] tracking-wide uppercase font-mono border transition-all"
-                  style={{
-                    borderColor: config.cut === cut ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                    backgroundColor: config.cut === cut ? 'var(--color-espresso)' : 'transparent',
-                    color: config.cut === cut ? 'var(--color-ivory)' : 'var(--color-stone)',
-                  }}
-                >
-                  {CUT_LABELS[cut]}
-                </button>
-              ))}
-            </div>
-          </ConfigSection>
-
-          {/* ─ Carat Weight ────────────────────────────────── */}
-          <ConfigSection title={`Total Carat Weight — ${config.caratWeight.toFixed(2)}ct`}>
-            <div className="flex flex-wrap gap-2">
-              {product.availableCaratWeights.map((ct) => (
-                <button
-                  key={ct}
-                  onClick={() => update({ caratWeight: ct })}
-                  className="px-3 py-2 text-[0.65rem] tracking-wide font-mono border transition-all"
-                  style={{
-                    borderColor: config.caratWeight === ct ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                    backgroundColor: config.caratWeight === ct ? 'var(--color-espresso)' : 'transparent',
-                    color: config.caratWeight === ct ? 'var(--color-ivory)' : 'var(--color-stone)',
-                  }}
-                >
-                  {ct.toFixed(2)}ct
-                </button>
-              ))}
-            </div>
-          </ConfigSection>
-
-          {/* ─ Setting Style ───────────────────────────────── */}
-          <ConfigSection title="Setting Style">
-            <div className="flex flex-wrap gap-2">
-              {product.availableSettings.map((setting) => (
-                <button
-                  key={setting}
-                  onClick={() => update({ setting })}
-                  className="px-3 py-2 text-[0.65rem] tracking-wide uppercase font-mono border transition-all"
-                  style={{
-                    borderColor: config.setting === setting ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                    backgroundColor: config.setting === setting ? 'var(--color-espresso)' : 'transparent',
-                    color: config.setting === setting ? 'var(--color-ivory)' : 'var(--color-stone)',
-                  }}
-                >
-                  {SETTING_LABELS[setting]}
-                </button>
-              ))}
-            </div>
-
-            {/* Orientation (for pendants) */}
-            {product.category === 'PD' && (
-              <div className="mt-3">
-                <p className="section-label mb-2">Orientation</p>
-                <div className="flex gap-2">
-                  {(['NS', 'EW'] as Orientation[]).map((o) => (
-                    <button
-                      key={o}
-                      onClick={() => update({ orientation: o })}
-                      className="px-4 py-2 text-[0.65rem] tracking-widest uppercase font-mono border transition-all"
+                    <div
+                      className="w-4 h-4 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: STONE_COLORS_UI[stone] }}
+                    />
+                    <span
+                      className="text-xs"
                       style={{
-                        borderColor: config.orientation === o ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                        backgroundColor: config.orientation === o ? 'var(--color-espresso)' : 'transparent',
-                        color: config.orientation === o ? 'var(--color-ivory)' : 'var(--color-stone)',
+                        fontFamily: 'var(--font-sans)',
+                        color: config.stone === stone ? 'var(--color-ivory)' : 'var(--color-espresso)',
                       }}
                     >
-                      {o === 'NS' ? 'North–South' : 'East–West'}
-                    </button>
-                  ))}
-                </div>
+                      {STONE_LABELS[stone]}
+                    </span>
+                  </button>
+                ))}
               </div>
-            )}
-          </ConfigSection>
+            </ConfigSection>
+          )}
+
+          {/* ─ Stone Cut ───────────────────────────────────── */}
+          {product.availableCuts.length > 0 && (
+            <ConfigSection title="Stone Cut">
+              <div className="flex flex-wrap gap-2">
+                {product.availableCuts.map((cut) => (
+                  <button
+                    key={cut}
+                    onClick={() => update({ cut })}
+                    className="px-3 py-2 text-[0.65rem] tracking-wide uppercase font-mono border transition-all"
+                    style={{
+                      borderColor: config.cut === cut ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                      backgroundColor: config.cut === cut ? 'var(--color-espresso)' : 'transparent',
+                      color: config.cut === cut ? 'var(--color-ivory)' : 'var(--color-stone)',
+                    }}
+                  >
+                    {CUT_LABELS[cut]}
+                  </button>
+                ))}
+              </div>
+            </ConfigSection>
+          )}
+
+          {/* ─ Carat Weight ────────────────────────────────── */}
+          {product.availableCaratWeights.length > 0 && (
+            <ConfigSection title={`Total Carat Weight — ${(config.caratWeight ?? 1).toFixed(2)}ct`}>
+              <div className="flex flex-wrap gap-2">
+                {product.availableCaratWeights.map((ct) => (
+                  <button
+                    key={ct}
+                    onClick={() => update({ caratWeight: ct })}
+                    className="px-3 py-2 text-[0.65rem] tracking-wide font-mono border transition-all"
+                    style={{
+                      borderColor: config.caratWeight === ct ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                      backgroundColor: config.caratWeight === ct ? 'var(--color-espresso)' : 'transparent',
+                      color: config.caratWeight === ct ? 'var(--color-ivory)' : 'var(--color-stone)',
+                    }}
+                  >
+                    {Number(ct).toFixed(2)}ct
+                  </button>
+                ))}
+              </div>
+            </ConfigSection>
+          )}
+
+          {/* ─ Setting Style ───────────────────────────────── */}
+          {product.availableSettings.length > 0 && (
+            <ConfigSection title="Setting Style">
+              <div className="flex flex-wrap gap-2">
+                {product.availableSettings.map((setting) => (
+                  <button
+                    key={setting}
+                    onClick={() => update({ setting })}
+                    className="px-3 py-2 text-[0.65rem] tracking-wide uppercase font-mono border transition-all"
+                    style={{
+                      borderColor: config.setting === setting ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                      backgroundColor: config.setting === setting ? 'var(--color-espresso)' : 'transparent',
+                      color: config.setting === setting ? 'var(--color-ivory)' : 'var(--color-stone)',
+                    }}
+                  >
+                    {SETTING_LABELS[setting]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Orientation (for pendants) */}
+              {product.category === 'PD' && (
+                <div className="mt-3">
+                  <p className="section-label mb-2">Orientation</p>
+                  <div className="flex gap-2">
+                    {(['NS', 'EW'] as Orientation[]).map((o) => (
+                      <button
+                        key={o}
+                        onClick={() => update({ orientation: o })}
+                        className="px-4 py-2 text-[0.65rem] tracking-widest uppercase font-mono border transition-all"
+                        style={{
+                          borderColor: config.orientation === o ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                          backgroundColor: config.orientation === o ? 'var(--color-espresso)' : 'transparent',
+                          color: config.orientation === o ? 'var(--color-ivory)' : 'var(--color-stone)',
+                        }}
+                      >
+                        {o === 'NS' ? 'North–South' : 'East–West'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </ConfigSection>
+          )}
 
           {/* ─ Ring Size / Chain Length ─────────────────────── */}
           {product.category === 'RG' && (
@@ -471,7 +781,7 @@ export default function ConfiguratorPage() {
 
           {/* ─ Currency note ─────────────────────────────────── */}
           <div className="section-label" style={{ color: 'var(--color-stone)' }}>
-            Prices shown in {CURRENCY_RATES.find(r => r.code === currency)?.name ?? 'USD'}
+            Prices shown in {CURRENCY_RATES.find((r) => r.code === currency)?.name ?? 'USD'}
           </div>
         </div>
       </div>

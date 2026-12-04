@@ -19,6 +19,7 @@ const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: 'collections/:category', element: <CollectionPage /> },
       { path: 'configure/:slug', element: <ConfiguratorPage /> },
+      { path: 'products/:slug', element: <ConfiguratorPage /> },
 
       // ── Protected: customer account ──
       {
@@ -54,7 +55,7 @@ const router = createBrowserRouter([
       { path: 'pendants',  element: <Navigate to="/collections/pendants" replace /> },
       { path: 'earrings',  element: <Navigate to="/collections/earrings" replace /> },
       { path: 'bracelets', element: <Navigate to="/collections/bracelets" replace /> },
-      { path: 'necklaces', element: <Navigate to="/collections/all"      replace /> },
+      { path: 'necklaces', element: <Navigate to="/collections/necklaces" replace /> },
       { path: 'sign-in',   element: <Navigate to="/login"               replace /> },
       { path: 'sign-up',   element: <Navigate to="/register"            replace /> },
     ],

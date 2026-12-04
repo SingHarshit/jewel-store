@@ -125,7 +125,7 @@ function showSandboxModal(
     <div class="w-full max-w-md bg-[#FAF9F5] border border-[#E5E1D8] shadow-2xl p-6 sm:p-8 font-sans text-[#141413] relative animate-scale-up">
       <div class="flex items-center justify-between pb-4 border-b border-[#E5E1D8]">
         <div>
-          <span class="text-[0.62rem] tracking-[0.2em] uppercase font-mono text-[#C5A880]">Heirest Secure Gateway</span>
+          <span class="text-[0.62rem] tracking-[0.2em] uppercase font-mono text-[#C5A880]">Heliora Secure Gateway</span>
           <h3 class="text-xl font-light font-serif mt-0.5">Razorpay Checkout</h3>
         </div>
         <span class="text-[0.6rem] font-mono px-2 py-0.5 border border-[#C5A880] text-[#C5A880] bg-[#C5A880]/10 uppercase tracking-widest">Sandbox</span>

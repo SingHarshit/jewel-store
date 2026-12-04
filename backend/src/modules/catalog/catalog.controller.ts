@@ -7,6 +7,10 @@ export const catalogController = {
       category: req.query.category as string | undefined,
       tag: req.query.tag as string | undefined,
       search: req.query.search as string | undefined,
+      metal: req.query.metal as string | undefined,
+      cut: req.query.cut as string | undefined,
+      setting: req.query.setting as string | undefined,
+      sort: req.query.sort as string | undefined,
       limit: req.query.limit ? Number(req.query.limit) : undefined,
       offset: req.query.offset ? Number(req.query.offset) : undefined
     };
@@ -27,5 +31,11 @@ export const catalogController = {
   getCategories: asyncHandler(async (_req, res) => {
     const categories = await catalogService.getCategories();
     res.status(200).json(categories);
+  }),
+
+  getCategoryBySlug: asyncHandler(async (req, res) => {
+    const slug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug;
+    const category = await catalogService.getCategoryBySlug(slug);
+    res.status(200).json(category);
   })
 };

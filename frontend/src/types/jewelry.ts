@@ -8,8 +8,8 @@ export type StoneType = 'WLD' | 'NTD' | 'SAP' | 'EMR' | 'RBY' | 'AQM' | 'MRG' | 
 export type StoneCut = 'RND' | 'OV' | 'EMC' | 'PR' | 'HT' | 'MQ' | 'CU' | 'AS';
 export type SettingStyle = 'CLW' | 'BEZ' | 'COL' | 'PAV' | 'CHN' | 'BAR';
 export type Orientation = 'NS' | 'EW';
-export type JewelryCategory = 'RG' | 'PD' | 'ER' | 'BR' | 'NK';
-export type JewelryStyle = '5S' | 'SL' | 'ET' | 'SG' | 'LT' | 'MD' | 'ST' | 'DR' | 'HG' | 'TN';
+export type JewelryCategory = 'RG' | 'PD' | 'ER' | 'BR' | 'NK' | (string & {});
+export type JewelryStyle = '5S' | 'SL' | 'ET' | 'SG' | 'LT' | 'MD' | 'ST' | 'DR' | 'HG' | 'TN' | 'STD' | (string & {});
 export type ViewMode = 'front' | 'side' | 'body' | 'cad';
 export type Currency = 'USD' | 'AUD' | 'GBP' | 'EUR' | 'INR' | 'AED';
 export type OrderStage =
@@ -46,6 +46,39 @@ export interface JewelryConfig {
 }
 
 // ---------------------------------------------------------------
+// Category
+// ---------------------------------------------------------------
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  code: string;
+  description?: string;
+  accentColor: string;
+  imageUrl?: string;
+  isJewelry: boolean;
+  supportsConfigurator: boolean;
+  displayOrder: number;
+  isActive: boolean;
+  productCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AdminCategoryInput {
+  name: string;
+  slug?: string;
+  code?: string;
+  description?: string;
+  accentColor?: string;
+  imageUrl?: string;
+  isJewelry?: boolean;
+  supportsConfigurator?: boolean;
+  displayOrder?: number;
+  isActive?: boolean;
+}
+
+// ---------------------------------------------------------------
 // Product / Catalog
 // ---------------------------------------------------------------
 export interface JewelryProduct {
@@ -54,9 +87,12 @@ export interface JewelryProduct {
   name: string;
   shortDescription: string;
   category: JewelryCategory;
+  categoryId?: string | null;
+  categoryRef?: Category | null;
   style: JewelryStyle;
   defaultConfig: JewelryConfig;
-  baseCraftsmanshipFee: number; // USD
+  price?: number;
+  baseCraftsmanshipFee: number; // USD (or base retail price for non-jewelry)
   availableMetals: MetalPurity[];
   availableMetalColors: MetalColor[];
   availableStones: StoneType[];
@@ -64,9 +100,16 @@ export interface JewelryProduct {
   availableSettings: SettingStyle[];
   availableCaratWeights: number[];
   metalWeightGrams: number;
+  isConfigurable?: boolean;
+  sku?: string | null;
+  stockQuantity?: number | null;
+  specifications?: Record<string, string> | null;
+  studioImageUrl?: string | null;
+  lifestyleImageUrl?: string | null;
   tags: string[];
   isNew?: boolean;
   isBestseller?: boolean;
+  isActive?: boolean;
   imagePlaceholderColor: string; // for SVG bg tint
 }
 
@@ -76,6 +119,10 @@ export interface JewelryProduct {
 export interface CartItem {
   id: string; // unique cart item id
   productId: string;
+  productName?: string;
+  productSlug?: string;
+  imageUrl?: string;
+  isConfigurable?: boolean;
   config: JewelryConfig;
   sku: string;
   priceUSD: number;
@@ -347,20 +394,28 @@ export interface AdminProductInput {
   name: string;
   slug: string;
   category: JewelryCategory;
-  style: JewelryStyle;
+  categoryId?: string;
+  style?: JewelryStyle;
   shortDescription: string;
+  price?: number;
   baseCraftsmanshipFee: number;
-  metalWeightGrams: number;
-  availableMetals: MetalPurity[];
-  availableMetalColors: MetalColor[];
-  availableStones: StoneType[];
-  availableCuts: StoneCut[];
-  availableSettings: SettingStyle[];
-  availableCaratWeights: number[];
+  metalWeightGrams?: number;
+  availableMetals?: MetalPurity[];
+  availableMetalColors?: MetalColor[];
+  availableStones?: StoneType[];
+  availableCuts?: StoneCut[];
+  availableSettings?: SettingStyle[];
+  availableCaratWeights?: number[];
+  isConfigurable?: boolean;
+  sku?: string;
+  stockQuantity?: number | null;
+  specifications?: Record<string, string> | null;
   imagePlaceholderColor: string;
   studioImageUrl?: string;
   lifestyleImageUrl?: string;
   isActive: boolean;
+  isNew?: boolean;
+  isBestseller?: boolean;
   tags: string[];
 }
 

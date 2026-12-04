@@ -118,25 +118,37 @@ export default function CartDrawer() {
                     >
                       {/* Item visual placeholder */}
                       <div
-                        className="w-20 h-20 flex-shrink-0"
+                        className="w-20 h-20 flex-shrink-0 overflow-hidden"
                         style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}
                       >
-                        <JewelryMiniPreview category={item.config.category} metalColor={item.config.metalColor} />
+                        {item.imageUrl ? (
+                          <img src={item.imageUrl} alt={item.productName ?? item.sku} className="w-full h-full object-cover" />
+                        ) : (
+                          <JewelryMiniPreview category={item.config?.category ?? 'RG'} metalColor={item.config?.metalColor ?? 'YG'} />
+                        )}
                       </div>
 
                       {/* Info */}
                       <div className="flex-1 min-w-0">
                         <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                          {CATEGORY_LABELS[item.config.category]} — {CUT_LABELS[item.config.cut]}
+                          {item.isConfigurable === false
+                            ? (item.productName ?? item.sku)
+                            : `${CATEGORY_LABELS[item.config.category] ?? item.config.category} — ${CUT_LABELS[item.config.cut] ?? item.config.cut}`}
                         </p>
                         <div className="sku-badge mt-1">{item.sku}</div>
-                        <p className="text-xs mt-2" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
-                          {METAL_PURITY_LABELS[item.config.metalPurity]} {METAL_COLOR_LABELS[item.config.metalColor]}&nbsp;·&nbsp;
-                          {item.config.caratWeight.toFixed(2)}ct {STONE_LABELS[item.config.stone]}
-                        </p>
+                        {item.isConfigurable !== false && item.config?.metalPurity && item.config?.stone ? (
+                          <p className="text-xs mt-2" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
+                            {METAL_PURITY_LABELS[item.config.metalPurity]} {METAL_COLOR_LABELS[item.config.metalColor]}&nbsp;·&nbsp;
+                            {(item.config.caratWeight ?? 0).toFixed(2)}ct {STONE_LABELS[item.config.stone]}
+                          </p>
+                        ) : (
+                          <p className="text-xs mt-2" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
+                            {CATEGORY_LABELS[item.config?.category] ?? item.config?.category ?? 'Collection Piece'}
+                          </p>
+                        )}
                         {item.engraving && (
                           <p className="text-xs mt-1 italic" style={{ color: 'var(--color-stone)' }}>
-                            Engraving: "{item.engraving}"
+                            {item.isConfigurable === false ? 'Note' : 'Engraving'}: "{item.engraving}"
                           </p>
                         )}
 
@@ -177,8 +189,8 @@ export default function CartDrawer() {
                     </div>
                   ))}
 
-                  {/* Sizing kit upsell */}
-                  {!cart.some((i) => i.productId === 'sizing-kit') && (
+                  {/* Sizing kit upsell (shown when cart has configurable jewelry) */}
+                  {!cart.some((i) => i.productId === 'sizing-kit') && cart.some((i) => i.isConfigurable !== false) && (
                     <div
                       className="p-4 flex items-center justify-between gap-3"
                       style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}
@@ -188,7 +200,7 @@ export default function CartDrawer() {
                           Add to Order
                         </p>
                         <p className="text-sm mt-0.5" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)' }}>
-                          Heirest Ring Sizing Kit
+                          Heliora Ring Sizing Kit
                         </p>
                         <p className="text-xs" style={{ color: 'var(--color-stone)' }}>
                           $19 — fully redeemable as credit

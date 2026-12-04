@@ -68,22 +68,49 @@ model User {
   @@map("users")
 }
 
+model Category {
+  id                   String        @id @default(cuid())
+  name                 String        @unique
+  slug                 String        @unique
+  code                 String        @unique
+  description          String?
+  accentColor          String        @default("#C5A880")
+  imageUrl             String?
+  isJewelry            Boolean       @default(false)
+  supportsConfigurator Boolean       @default(false)
+  displayOrder         Int           @default(0)
+  isActive             Boolean       @default(true)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  products             BaseProduct[]
+
+  @@map("categories")
+}
+
 model BaseProduct {
   id                    String        @id @default(cuid())
   slug                  String        @unique
   name                  String
-  category              String        // RG, PD, ER, BR, NK
-  style                 String        // 5S, SL, ET, SG, etc.
+  category              String        // Category code e.g. RG, PD, ER, BR, NK, or custom category code
+  categoryId            String?
+  categoryRef           Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  style                 String        @default("STD") // 5S, SL, ET, SG, or STD for standard products
   shortDescription      String
-  baseCraftsmanshipFee  Decimal       @db.Decimal(10, 2)
-  metalWeightGrams      Decimal       @db.Decimal(10, 3)
-  availableMetals       String[]
-  availableMetalColors  String[]
-  availableStones       String[]
-  availableCuts         String[]
-  availableSettings     String[]
-  availableCaratWeights Decimal[]
-  defaultConfig         Json
+  price                 Decimal?      @db.Decimal(10, 2)
+  baseCraftsmanshipFee  Decimal       @default(0) @db.Decimal(10, 2)
+  metalWeightGrams      Decimal       @default(0) @db.Decimal(10, 3)
+  availableMetals       String[]      @default([])
+  availableMetalColors  String[]      @default([])
+  availableStones       String[]      @default([])
+  availableCuts         String[]      @default([])
+  availableSettings     String[]      @default([])
+  availableCaratWeights Decimal[]     @default([])
+  defaultConfig         Json          @default("{}")
+  isConfigurable        Boolean       @default(true)
+  sku                   String?
+  stockQuantity         Int?
+  specifications        Json?
   imagePlaceholderColor String        @default("#EAEAEA")
   studioImageUrl        String?
   lifestyleImageUrl     String?
@@ -96,6 +123,8 @@ model BaseProduct {
 
   designs               SavedDesign[]
 
+  @@index([categoryId])
+  @@index([category])
   @@map("base_products")
 }
 

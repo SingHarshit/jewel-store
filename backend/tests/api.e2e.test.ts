@@ -489,4 +489,102 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       expect(res.body.stoneGradingReport.lab).toBe('IGI');
     });
   });
+
+  // ── 9. Dynamic Categories & Non-Jewelry Products ────────────
+  describe('Dynamic Categories & Multi-Category Products', () => {
+    let customCategoryId: string;
+    let customCategorySlug: string;
+    let customProductId: string;
+    const uniqueSuffix = Date.now();
+    const categoryName = `Test Category ${uniqueSuffix}`;
+
+    it('GET /catalog/categories returns seeded active categories', async () => {
+      const res = await request(app).get('/api/v1/catalog/categories');
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body)).toBe(true);
+      expect(res.body.some((c: any) => c.slug === 'rings' && c.isJewelry === true)).toBe(true);
+    });
+
+    it('POST /admin/categories creates a new category with stable slug', async () => {
+      const res = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: categoryName,
+          description: 'Test category created by E2E suite',
+          isJewelry: false
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.id).toBeDefined();
+      expect(res.body.slug).toBe(`test-category-${uniqueSuffix}`);
+      expect(res.body.isJewelry).toBe(false);
+      customCategoryId = res.body.id;
+      customCategorySlug = res.body.slug;
+    });
+
+    it('POST /admin/categories prevents duplicate category name or slug with 409', async () => {
+      const dupNameRes = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: categoryName.toLowerCase(),
+          slug: `other-slug-${uniqueSuffix}`
+        });
+      expect(dupNameRes.status).toBe(409);
+
+      const dupSlugRes = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: `Different Name ${uniqueSuffix}`,
+          slug: customCategorySlug
+        });
+      expect(dupSlugRes.status).toBe(409);
+    });
+
+    it('POST /admin/products creates a non-jewelry product without jewelry-only fields', async () => {
+      const res = await request(app)
+        .post('/api/v1/admin/products')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: `Test Standard Item ${uniqueSuffix}`,
+          categoryId: customCategoryId,
+          shortDescription: 'A standard non-jewelry product for E2E verification.',
+          price: 295,
+          isConfigurable: false,
+          specifications: { Material: 'Full-grain leather' }
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body.categoryId).toBe(customCategoryId);
+      expect(res.body.isConfigurable).toBe(false);
+      expect(Number(res.body.price)).toBe(295);
+      expect(res.body.availableMetals).toEqual([]);
+      customProductId = res.body.id;
+    });
+
+    it('GET /catalog?category=<slug> returns products in that category', async () => {
+      const res = await request(app).get(`/api/v1/catalog?category=${customCategorySlug}`);
+      expect(res.status).toBe(200);
+      expect(res.body.some((p: any) => p.id === customProductId)).toBe(true);
+    });
+
+    it('DELETE /admin/categories/:id blocks deletion while products exist, then deletes after cleanup', async () => {
+      const blockedRes = await request(app)
+        .delete(`/api/v1/admin/categories/${customCategoryId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(blockedRes.status).toBe(409);
+
+      const delProdRes = await request(app)
+        .delete(`/api/v1/admin/products/${customProductId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(delProdRes.status).toBe(200);
+
+      const delCatRes = await request(app)
+        .delete(`/api/v1/admin/categories/${customCategoryId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(delCatRes.status).toBe(200);
+    });
+  });
 });

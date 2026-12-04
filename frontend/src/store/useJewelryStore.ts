@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   CartItem,
+  Category,
   SavedDesign,
   VaultItem,
   Order,
@@ -24,17 +25,17 @@ import {
   MOCK_ORDERS,
   MOCK_USER_PROFILE,
 } from '../data/mockUserData';
-import { MOCK_CATALOG, COMMUNITY_DESIGNS } from '../data/mockCatalog';
-import { authApi, ordersApi } from '../services/api';
+import { DEFAULT_CATEGORIES, MOCK_CATALOG, COMMUNITY_DESIGNS } from '../data/mockCatalog';
+import { authApi, categoriesApi, ordersApi, productsApi } from '../services/api';
 
 export type AuthModalView = 'login' | 'register' | 'forgot-password' | 'magic-otp';
 
 const DEFAULT_CMS_SETTINGS: CmsSettings = {
   announcementBarVisible: true,
-  announcementBarText: 'SHOP THE HEIREST SIZING KIT · ONLY $19 + FREE SHIPPING (REDEEMABLE CREDIT)',
+  announcementBarText: 'SHOP THE HELIORA SIZING KIT · ONLY $19 + FREE SHIPPING (REDEEMABLE CREDIT)',
   sizingKitPrice: 19,
-  heroHeadline: 'Author Your\nHeirloom.',
-  heroSubheadline: 'Bespoke fine jewellery, configured by you. Crafted by master jewellers. Yours forever.',
+  heroHeadline: 'Helioraelan',
+  heroSubheadline: 'Made with Art, Worn with Grace. Bespoke fine jewellery, configured by you.',
   heroMediaUrl: '',
 };
 
@@ -116,8 +117,20 @@ interface JewelryStore {
   updateFingerSize: (hand: 'left' | 'right', finger: string, size: string) => void;
   redeemSizingKit: () => void;
 
-  // ── Admin: Catalog ────────────────────────────────────────────
+  // ── Catalog & Categories (live from backend) ──────────────────
+  categories: Category[];
   catalog: JewelryProduct[];
+  fetchCategories: () => Promise<void>;
+  fetchCatalog: () => Promise<void>;
+
+  // ── Admin: Categories ─────────────────────────────────────────
+  adminSetCategories: (categories: Category[]) => void;
+  adminAddCategory: (category: Category) => void;
+  adminUpdateCategory: (id: string, updates: Partial<Category>) => void;
+  adminDeleteCategory: (id: string) => void;
+
+  // ── Admin: Catalog ────────────────────────────────────────────
+  adminSetCatalog: (products: JewelryProduct[]) => void;
   adminAddProduct: (product: JewelryProduct) => void;
   adminUpdateProduct: (id: string, updates: Partial<JewelryProduct>) => void;
   adminDeleteProduct: (id: string) => void;
@@ -243,24 +256,59 @@ export const useJewelryStore = create<JewelryStore>()(
       setActiveAccountTab: (tab) => set({ activeAccountTab: tab }),
 
       addToCart: (productId, config) => {
-        const { catalog } = get();
-        const product = catalog.find((p) => p.id === productId);
-        if (!product) return;
-        const sku = encodeSkuFromConfig(config);
-        const { pricingRates } = get();
-        const priceUSD = calculatePriceUSDWithRates(
-          config,
-          product.baseCraftsmanshipFee,
-          product.metalWeightGrams,
-          pricingRates
+        const { catalog, categories, pricingRates } = get();
+        const product = catalog.find((p) => p.id === productId || p.slug === productId);
+        if (!product) {
+          // Support special items like 'sizing-kit'
+          const sku = encodeSkuFromConfig(config);
+          const item: CartItem = {
+            id: `cart-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            productId,
+            productName: productId === 'sizing-kit' ? 'Heliora Ring Sizing Kit' : productId,
+            isConfigurable: false,
+            config,
+            sku,
+            priceUSD: productId === 'sizing-kit' ? 19 : 0,
+            quantity: config.quantity || 1,
+            engraving: config.engraving,
+            addedAt: new Date().toISOString(),
+          };
+          set((state) => ({ cart: [...state.cart, item], isCartOpen: true }));
+          return;
+        }
+
+        const cat = categories.find(
+          (c) => c.id === product.categoryId || c.code === product.category
         );
+        const isConfigurable =
+          product.isConfigurable !== undefined
+            ? product.isConfigurable
+            : (cat?.supportsConfigurator ?? true);
+
+        const sku = isConfigurable
+          ? encodeSkuFromConfig(config)
+          : product.sku || `${product.category}-${product.slug.toUpperCase()}`;
+
+        const priceUSD = isConfigurable
+          ? calculatePriceUSDWithRates(
+              config,
+              product.baseCraftsmanshipFee,
+              product.metalWeightGrams,
+              pricingRates
+            )
+          : Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
+
         const item: CartItem = {
           id: `cart-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          productId,
+          productId: product.id,
+          productName: product.name,
+          productSlug: product.slug,
+          imageUrl: product.studioImageUrl ?? undefined,
+          isConfigurable,
           config,
           sku,
           priceUSD,
-          quantity: config.quantity,
+          quantity: config.quantity || 1,
           engraving: config.engraving,
           addedAt: new Date().toISOString(),
         };
@@ -481,11 +529,53 @@ export const useJewelryStore = create<JewelryStore>()(
           user: { ...state.user, sizingKitRedeemed: true },
         })),
 
-      // ── Admin: Catalog ─────────────────────────────────────────
+      // ── Catalog & Categories ───────────────────────────────────
+      categories: DEFAULT_CATEGORIES,
       catalog: MOCK_CATALOG,
 
+      fetchCategories: async () => {
+        try {
+          const remote = await categoriesApi.getAll();
+          if (Array.isArray(remote)) {
+            set({ categories: remote });
+          }
+        } catch (err) {
+          console.warn('Could not fetch categories:', err);
+        }
+      },
+
+      fetchCatalog: async () => {
+        try {
+          const remote = await productsApi.getAll();
+          if (Array.isArray(remote)) {
+            set({ catalog: remote });
+          }
+        } catch (err) {
+          console.warn('Could not fetch catalog:', err);
+        }
+      },
+
+      // ── Admin: Categories ──────────────────────────────────────
+      adminSetCategories: (categories) => set({ categories }),
+
+      adminAddCategory: (category) =>
+        set((state) => ({ categories: [...state.categories, category] })),
+
+      adminUpdateCategory: (id, updates) =>
+        set((state) => ({
+          categories: state.categories.map((c) => (c.id === id ? { ...c, ...updates } : c)),
+        })),
+
+      adminDeleteCategory: (id) =>
+        set((state) => ({
+          categories: state.categories.filter((c) => c.id !== id),
+        })),
+
+      // ── Admin: Catalog ─────────────────────────────────────────
+      adminSetCatalog: (catalog) => set({ catalog }),
+
       adminAddProduct: (product) =>
-        set((state) => ({ catalog: [...state.catalog, product] })),
+        set((state) => ({ catalog: [product, ...state.catalog] })),
 
       adminUpdateProduct: (id, updates) =>
         set((state) => ({
@@ -615,7 +705,6 @@ export const useJewelryStore = create<JewelryStore>()(
         orders: state.orders,
         currency: state.currency,
         user: state.user,
-        catalog: state.catalog,
         pricingRates: state.pricingRates,
         cmsSettings: state.cmsSettings,
         vaultItems: state.vaultItems,

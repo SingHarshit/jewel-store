@@ -12,12 +12,12 @@ import type {
 // ---------------------------------------------------------------
 // SKU segment maps
 // ---------------------------------------------------------------
-const CATEGORY_MAP: Record<JewelryCategory, string> = {
+const CATEGORY_MAP: Record<string, string> = {
   RG: 'RG', PD: 'PD', ER: 'ER', BR: 'BR', NK: 'NK',
 };
-const STYLE_MAP: Record<JewelryStyle, string> = {
+const STYLE_MAP: Record<string, string> = {
   '5S': '5S', SL: 'SL', ET: 'ET', SG: 'SG', LT: 'LT',
-  MD: 'MD', ST: 'ST', DR: 'DR', HG: 'HG', TN: 'TN',
+  MD: 'MD', ST: 'ST', DR: 'DR', HG: 'HG', TN: 'TN', STD: 'STD',
 };
 const SETTING_MAP: Record<SettingStyle, string> = {
   CLW: 'CLW', BEZ: 'BEZ', COL: 'COL', PAV: 'PAV', CHN: 'CHN', BAR: 'BAR',
@@ -65,17 +65,22 @@ const REV_STONE: Record<string, StoneType> = Object.fromEntries(
 // Format: [CAT]-[STYLE]-[SETTING]-[CUT]-[CARATPURITY COLOR]-[STONE]
 // Example: RG-5S-CLW-OV-10014YG-WLD
 // ---------------------------------------------------------------
-export function encodeSkuFromConfig(config: JewelryConfig): string {
-  const carat = Math.round(config.caratWeight * 100)
+export function encodeSkuFromConfig(config: Partial<JewelryConfig>): string {
+  const cat = CATEGORY_MAP[config.category ?? ''] ?? (config.category || 'STD').toUpperCase();
+  const style = STYLE_MAP[config.style ?? ''] ?? (config.style || 'STD').toUpperCase();
+  const setting = SETTING_MAP[config.setting ?? 'CLW'];
+  const cut = CUT_MAP[config.cut ?? 'RND'];
+
+  if (!config.metalPurity || !config.metalColor || !config.stone) {
+    return `${cat}-${style}`;
+  }
+
+  const carat = Math.round((config.caratWeight ?? 0) * 100)
     .toString()
     .padStart(3, '0');
   const purity = METAL_PURITY_MAP[config.metalPurity];
   const color = METAL_COLOR_MAP[config.metalColor];
   const stone = STONE_MAP[config.stone];
-  const cat = CATEGORY_MAP[config.category];
-  const style = STYLE_MAP[config.style];
-  const setting = SETTING_MAP[config.setting];
-  const cut = CUT_MAP[config.cut];
   return `${cat}-${style}-${setting}-${cut}-${carat}${purity}${color}-${stone}`;
 }
 
@@ -127,13 +132,13 @@ export function decodeSkuToConfig(sku: string): Partial<JewelryConfig> | null {
 // ---------------------------------------------------------------
 // Human-readable label helpers
 // ---------------------------------------------------------------
-export const CATEGORY_LABELS: Record<JewelryCategory, string> = {
+export const CATEGORY_LABELS: Record<string, string> = {
   RG: 'Ring', PD: 'Pendant', ER: 'Earrings', BR: 'Bracelet', NK: 'Necklace',
 };
-export const STYLE_LABELS: Record<JewelryStyle, string> = {
+export const STYLE_LABELS: Record<string, string> = {
   '5S': '5-Stone', SL: 'Solitaire', ET: 'Eternity', SG: 'Signet',
   LT: 'Letter', MD: 'Medallion', ST: 'Studs', DR: 'Drop',
-  HG: 'Huggie', TN: 'Tennis',
+  HG: 'Huggie', TN: 'Tennis', STD: 'Signature',
 };
 export const SETTING_LABELS: Record<SettingStyle, string> = {
   CLW: 'Claw Prong', BEZ: 'Bezel', COL: 'Georgian Collet',

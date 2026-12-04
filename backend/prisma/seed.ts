@@ -64,51 +64,133 @@ export async function seedDatabase() {
     }
   });
 
-  // 2. Pricing Matrix
-  await prisma.pricingMatrix.deleteMany();
-  await prisma.pricingMatrix.create({
-    data: {
-      id: 'matrix-001',
-      metalRates: { '9K': 35, '14K': 55, '18K': 75, PT950: 85 },
-      metalColorPremium: { YG: 1.0, WG: 1.05, RG: 1.05, PT: 1.1 },
-      diamondRate: 1800,
-      stoneTypeRate: {
-        WLD: 1800,
-        NTD: 2400,
-        SAP: 1200,
-        EMR: 1400,
-        RBY: 1500,
-        AQM: 900,
-        MRG: 850,
-        OPA: 750
-      },
-      cutPremiumMultiplier: {
-        RND: 1.0,
-        OV: 1.05,
-        EMC: 1.08,
-        PR: 1.04,
-        HT: 1.06,
-        MQ: 1.05,
-        CU: 1.03,
-        AS: 1.07
-      },
-      fxRates: { USD: 1.0, AUD: 1.52, GBP: 0.78, EUR: 0.92, INR: 83.5, AED: 3.67, CAD: 1.36 }
-    }
-  });
+  // 2. Pricing Matrix (create only if absent so admin edits are preserved)
+  const existingMatrix = await prisma.pricingMatrix.findFirst();
+  if (!existingMatrix) {
+    await prisma.pricingMatrix.create({
+      data: {
+        id: 'matrix-001',
+        metalRates: { '9K': 35, '14K': 55, '18K': 75, PT950: 85 },
+        metalColorPremium: { YG: 1.0, WG: 1.05, RG: 1.05, PT: 1.1 },
+        diamondRate: 1800,
+        stoneTypeRate: {
+          WLD: 1800,
+          NTD: 2400,
+          SAP: 1200,
+          EMR: 1400,
+          RBY: 1500,
+          AQM: 900,
+          MRG: 850,
+          OPA: 750
+        },
+        cutPremiumMultiplier: {
+          RND: 1.0,
+          OV: 1.05,
+          EMC: 1.08,
+          PR: 1.04,
+          HT: 1.06,
+          MQ: 1.05,
+          CU: 1.03,
+          AS: 1.07
+        },
+        fxRates: { USD: 1.0, AUD: 1.52, GBP: 0.78, EUR: 0.92, INR: 83.5, AED: 3.67, CAD: 1.36 }
+      }
+    });
+  }
 
-  // 3. Storefront CMS
-  await prisma.storefrontCms.deleteMany();
-  await prisma.storefrontCms.create({
-    data: {
-      id: 'cms-001',
-      announcementBarVisible: true,
-      announcementBarText: 'COMPLIMENTARY WORLDWIDE INSURED COURIER ON ALL BESPOKE COMMISSIONS',
-      sizingKitPrice: 35.0,
-      heroHeadline: 'Sculpted by You, Perfected by Masters',
-      heroSubheadline: 'Parametric fine jewelry crafted in solid gold and lab-grown stones',
-      heroMediaUrl: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&q=80&w=1200'
+  // 3. Storefront CMS (create only if absent so admin edits are preserved)
+  const existingCms = await prisma.storefrontCms.findFirst();
+  if (!existingCms) {
+    await prisma.storefrontCms.create({
+      data: {
+        id: 'cms-001',
+        announcementBarVisible: true,
+        announcementBarText: 'COMPLIMENTARY WORLDWIDE INSURED COURIER ON ALL BESPOKE COMMISSIONS',
+        sizingKitPrice: 35.0,
+        heroHeadline: 'Sculpted by You, Perfected by Masters',
+        heroSubheadline: 'Parametric fine jewelry crafted in solid gold and lab-grown stones',
+        heroMediaUrl: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&q=80&w=1200'
+      }
+    });
+  }
+
+  // 3b. Base Jewelry Categories (upsert-safe, preserves custom categories added via Admin)
+  const baseCategories = [
+    {
+      name: 'Rings',
+      slug: 'rings',
+      code: 'RG',
+      description: 'Parametric rings crafted in solid gold and platinum.',
+      accentColor: '#C5A880',
+      isJewelry: true,
+      supportsConfigurator: true,
+      displayOrder: 1,
+      isActive: true
+    },
+    {
+      name: 'Pendants',
+      slug: 'pendants',
+      code: 'PD',
+      description: 'Architectural pendants on solid gold chains.',
+      accentColor: '#B8A99A',
+      isJewelry: true,
+      supportsConfigurator: true,
+      displayOrder: 2,
+      isActive: true
+    },
+    {
+      name: 'Earrings',
+      slug: 'earrings',
+      code: 'ER',
+      description: 'Master-cut studs and articulated drops.',
+      accentColor: '#D4C5B0',
+      isJewelry: true,
+      supportsConfigurator: true,
+      displayOrder: 3,
+      isActive: true
+    },
+    {
+      name: 'Bracelets',
+      slug: 'bracelets',
+      code: 'BR',
+      description: 'Tennis bracelets and solid gold bangles.',
+      accentColor: '#8C7B6E',
+      isJewelry: true,
+      supportsConfigurator: true,
+      displayOrder: 4,
+      isActive: true
+    },
+    {
+      name: 'Necklaces',
+      slug: 'necklaces',
+      code: 'NK',
+      description: 'Fine chains and statement necklaces.',
+      accentColor: '#A8C5C0',
+      isJewelry: true,
+      supportsConfigurator: true,
+      displayOrder: 5,
+      isActive: true
     }
-  });
+  ];
+
+  const categoryIdByCode: Record<string, string> = {};
+  for (const cat of baseCategories) {
+    const existingBySlugOrCode = await prisma.category.findFirst({
+      where: {
+        OR: [{ slug: cat.slug }, { code: cat.code }, { name: cat.name }]
+      }
+    });
+    const savedCat = existingBySlugOrCode
+      ? await prisma.category.update({
+          where: { id: existingBySlugOrCode.id },
+          data: {
+            isJewelry: cat.isJewelry,
+            supportsConfigurator: cat.supportsConfigurator
+          }
+        })
+      : await prisma.category.create({ data: cat });
+    categoryIdByCode[savedCat.code] = savedCat.id;
+  }
 
   // 4. 12 Base Jewelry Models
   const catalog = [
@@ -404,6 +486,7 @@ export async function seedDatabase() {
       update: {
         name: item.name,
         category: item.category,
+        categoryId: categoryIdByCode[item.category],
         style: item.style,
         shortDescription: item.shortDescription,
         baseCraftsmanshipFee: item.baseCraftsmanshipFee,
@@ -415,6 +498,7 @@ export async function seedDatabase() {
         availableSettings: item.availableSettings,
         availableCaratWeights: item.availableCaratWeights,
         defaultConfig: item.defaultConfig,
+        isConfigurable: true,
         imagePlaceholderColor: item.imagePlaceholderColor,
         tags: item.tags,
         isBestseller: item.isBestseller ?? false,
@@ -426,6 +510,7 @@ export async function seedDatabase() {
         slug: item.slug,
         name: item.name,
         category: item.category,
+        categoryId: categoryIdByCode[item.category],
         style: item.style,
         shortDescription: item.shortDescription,
         baseCraftsmanshipFee: item.baseCraftsmanshipFee,
@@ -437,6 +522,7 @@ export async function seedDatabase() {
         availableSettings: item.availableSettings,
         availableCaratWeights: item.availableCaratWeights,
         defaultConfig: item.defaultConfig,
+        isConfigurable: true,
         imagePlaceholderColor: item.imagePlaceholderColor,
         tags: item.tags,
         isBestseller: item.isBestseller ?? false,
@@ -446,53 +532,64 @@ export async function seedDatabase() {
     });
   }
 
-  // 5. Sample Saved Designs for Demo Customer
-  await prisma.savedDesign.deleteMany();
-  await prisma.savedDesign.create({
-    data: {
-      id: 'sd-001',
-      productId: 'rg-sig-5s-001',
-      productName: 'Signature 5-Stone Ring',
-      sku: 'RG-5S-CLW-OV-10018YG-WLD',
-      config: {
-        category: 'RG', style: '5S', setting: 'CLW', cut: 'OV',
-        caratWeight: 1.0, metalPurity: '18K', metalColor: 'YG',
-        stone: 'WLD', orientation: 'NS', stoneCount: 5, quantity: 1,
-        ringSize: 'N', authorHandle: '@indiemoxley'
-      },
-      priceUSD: 5840.0,
-      authorHandle: '@indiemoxley',
-      shareUrl: 'https://heirest.com/configure/signature-5-stone-ring?sku=RG-5S-CLW-OV-10018YG-WLD',
-      notes: 'Anniversary gift idea — 18k YG with oval cuts',
-      isPublic: true,
-      userId: demoCustomer.id
-    }
-  });
+  // Link any existing unlinked products to matching categories
+  const allCategories = await prisma.category.findMany();
+  for (const cat of allCategories) {
+    await prisma.baseProduct.updateMany({
+      where: { category: cat.code, categoryId: null },
+      data: { categoryId: cat.id }
+    });
+  }
 
-  await prisma.savedDesign.create({
-    data: {
-      id: 'sd-002',
-      productId: 'pd-bez-sl-005',
-      productName: 'Bezel Solitaire Pendant',
-      sku: 'PD-SL-BEZ-RND-07518WG-SAP',
-      config: {
-        category: 'PD', style: 'SL', setting: 'BEZ', cut: 'RND',
-        caratWeight: 0.75, metalPurity: '18K', metalColor: 'WG',
-        stone: 'SAP', orientation: 'NS', stoneCount: 1, quantity: 1,
-        chainLength: 18, authorHandle: '@indiemoxley'
-      },
-      priceUSD: 1920.0,
-      authorHandle: '@indiemoxley',
-      shareUrl: 'https://heirest.com/configure/bezel-solitaire-pendant?sku=PD-SL-BEZ-RND-07518WG-SAP',
-      notes: 'Birthday — sapphire in white gold, 18" chain',
-      isPublic: false,
-      userId: demoCustomer.id
-    }
-  });
+  // 5. Sample Saved Designs for Demo Customer (seed only if none exist)
+  const existingDesignCount = await prisma.savedDesign.count();
+  if (existingDesignCount === 0) {
+    await prisma.savedDesign.create({
+      data: {
+        id: 'sd-001',
+        productId: 'rg-sig-5s-001',
+        productName: 'Signature 5-Stone Ring',
+        sku: 'RG-5S-CLW-OV-10018YG-WLD',
+        config: {
+          category: 'RG', style: '5S', setting: 'CLW', cut: 'OV',
+          caratWeight: 1.0, metalPurity: '18K', metalColor: 'YG',
+          stone: 'WLD', orientation: 'NS', stoneCount: 5, quantity: 1,
+          ringSize: 'N', authorHandle: '@indiemoxley'
+        },
+        priceUSD: 5840.0,
+        authorHandle: '@indiemoxley',
+        shareUrl: 'https://heirest.com/configure/signature-5-stone-ring?sku=RG-5S-CLW-OV-10018YG-WLD',
+        notes: 'Anniversary gift idea — 18k YG with oval cuts',
+        isPublic: true,
+        userId: demoCustomer.id
+      }
+    });
 
-  // 6. Active 8-Stage Orders
-  await prisma.vaultItem.deleteMany();
-  await prisma.order.deleteMany();
+    await prisma.savedDesign.create({
+      data: {
+        id: 'sd-002',
+        productId: 'pd-bez-sl-005',
+        productName: 'Bezel Solitaire Pendant',
+        sku: 'PD-SL-BEZ-RND-07518WG-SAP',
+        config: {
+          category: 'PD', style: 'SL', setting: 'BEZ', cut: 'RND',
+          caratWeight: 0.75, metalPurity: '18K', metalColor: 'WG',
+          stone: 'SAP', orientation: 'NS', stoneCount: 1, quantity: 1,
+          chainLength: 18, authorHandle: '@indiemoxley'
+        },
+        priceUSD: 1920.0,
+        authorHandle: '@indiemoxley',
+        shareUrl: 'https://heirest.com/configure/bezel-solitaire-pendant?sku=PD-SL-BEZ-RND-07518WG-SAP',
+        notes: 'Birthday — sapphire in white gold, 18" chain',
+        isPublic: false,
+        userId: demoCustomer.id
+      }
+    });
+  }
+
+  // 6. Active 8-Stage Orders & Digital Vault Certificates (seed only if none exist)
+  const existingOrderCount = await prisma.order.count();
+  if (existingOrderCount === 0) {
 
   const stagesTimeline1 = [
     { stage: 'specs_locked', label: '01. Specs Locked', description: 'Your configuration has been confirmed.', isPending: false, isActive: false, completedAt: new Date(Date.now() - 10 * 86400000).toISOString() },
@@ -660,8 +757,9 @@ export async function seedDatabase() {
       purchasedAt: new Date(Date.now() - 420 * 86400000)
     }
   });
+  }
 
-  console.log('✅ Seed complete: 1 Admin, 1 Demo Customer, 12 Products, Pricing Matrix, Storefront CMS, Saved Designs, Orders & Vault Pieces.');
+  console.log('✅ Seed complete: Categories, Admin, Demo Customer, 12 Jewelry Products, Pricing Matrix, Storefront CMS.');
 }
 
 if (process.argv[1]?.includes('seed')) {

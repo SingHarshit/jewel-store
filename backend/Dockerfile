@@ -18,8 +18,8 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
-# Make startup entrypoint executable
-RUN chmod +x docker-entrypoint.sh
+# Make startup entrypoint executable (strip CRLF if checked out on Windows)
+RUN sed -i 's/\r$//' docker-entrypoint.sh && chmod +x docker-entrypoint.sh
 
 EXPOSE 5000
 

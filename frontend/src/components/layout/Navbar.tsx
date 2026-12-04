@@ -1,8 +1,8 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Search, ShoppingBag, ChevronDown, User, LogOut,
-  BookOpen, Archive, Package, Ruler, Sparkles, Shield,
+  BookOpen, Archive, Package, Ruler, Sparkles, Shield, Menu, X,
 } from 'lucide-react';
 import { useJewelryStore } from '../../store/useJewelryStore';
 import type { MembershipTier } from '../../types/jewelry';
@@ -14,94 +14,31 @@ const TIER_COLORS: Record<MembershipTier, { bg: string; text: string }> = {
   'Founding Author': { bg: 'rgba(20,20,19,0.08)',    text: '#141413' },
 };
 
-// ── Mega-menu data ────────────────────────────────────────────
-const megaMenuData = [
-  {
-    label: 'Rings',
-    href: '/collections/rings',
-    sections: [
-      {
-        heading: 'BY STYLE',
-        links: [
-          { label: 'Signature 5-Stone Ring',  href: '/configure/signature-5-stone-ring' },
-          { label: 'Bezel Eternity Band',     href: '/configure/bezel-eternity-ring' },
-          { label: 'Georgian Pinky Ring',     href: '/configure/georgian-pinky-ring' },
-          { label: 'Heritage Signet Ring',    href: '/configure/heritage-signet-ring' },
-        ],
-      },
-      {
-        heading: 'BY OCCASION',
-        links: [
-          { label: 'Engagement',  href: '/collections/rings?occasion=engagement' },
-          { label: 'Wedding Bands', href: '/collections/rings?occasion=wedding' },
-          { label: 'Right Hand',  href: '/collections/rings?occasion=fashion' },
-          { label: 'Anniversary', href: '/collections/rings?occasion=anniversary' },
-        ],
-      },
+const JEWELRY_SECONDARY_LINKS: Record<string, { heading: string; links: { label: string; href: string }[] }> = {
+  RG: {
+    heading: 'BY OCCASION',
+    links: [
+      { label: 'Engagement',    href: '/collections/rings?occasion=engagement' },
+      { label: 'Wedding Bands', href: '/collections/rings?occasion=wedding' },
+      { label: 'Right Hand',    href: '/collections/rings?occasion=fashion' },
+      { label: 'Anniversary',   href: '/collections/rings?occasion=anniversary' },
     ],
-    editorial: { label: 'NEW — Georgian Pinky Ring', href: '/configure/georgian-pinky-ring', tag: 'Just Arrived' },
   },
-  {
-    label: 'Pendants',
-    href: '/collections/pendants',
-    sections: [
-      {
-        heading: 'BY STYLE',
-        links: [
-          { label: 'Bezel Solitaire Pendant',   href: '/configure/bezel-solitaire-pendant' },
-          { label: 'Georgian Heart Pendant',    href: '/configure/georgian-heart-pendant' },
-          { label: 'East–West Emerald Cut',     href: '/configure/east-west-emerald-cut-pendant' },
-          { label: 'Letter Medallion',          href: '/configure/letter-medallion-pendant' },
-        ],
-      },
-      {
-        heading: 'BY STONE',
-        links: [
-          { label: 'Lab Diamond', href: '/collections/pendants?stone=WLD' },
-          { label: 'Sapphire',    href: '/collections/pendants?stone=SAP' },
-          { label: 'Emerald',     href: '/collections/pendants?stone=EMR' },
-          { label: 'Ruby',        href: '/collections/pendants?stone=RBY' },
-        ],
-      },
+  PD: {
+    heading: 'BY STONE',
+    links: [
+      { label: 'Lab Diamond', href: '/collections/pendants?stone=WLD' },
+      { label: 'Sapphire',    href: '/collections/pendants?stone=SAP' },
+      { label: 'Emerald',     href: '/collections/pendants?stone=EMR' },
+      { label: 'Ruby',        href: '/collections/pendants?stone=RBY' },
     ],
-    editorial: { label: 'LOVE — Georgian Heart Pendant', href: '/configure/georgian-heart-pendant', tag: 'New' },
   },
-  {
-    label: 'Earrings',
-    href: '/collections/earrings',
-    sections: [
-      {
-        heading: 'BY STYLE',
-        links: [
-          { label: 'Brilliant Cut Studs', href: '/configure/brilliant-cut-stud-earrings' },
-          { label: 'Oval Drop Earrings',  href: '/configure/oval-drop-earrings' },
-        ],
-      },
-    ],
-    editorial: { label: 'CLASSICS — Brilliant Studs', href: '/configure/brilliant-cut-stud-earrings', tag: 'Bestseller' },
-  },
-  {
-    label: 'Bracelets',
-    href: '/collections/bracelets',
-    sections: [
-      {
-        heading: 'BY STYLE',
-        links: [
-          { label: 'Classic Tennis Bracelet', href: '/configure/tennis-bracelet' },
-          { label: 'Solitaire Bangle',        href: '/configure/solitaire-bracelet' },
-        ],
-      },
-    ],
-    editorial: { label: 'ICON — Tennis Bracelet', href: '/configure/tennis-bracelet', tag: 'Bestseller' },
-  },
-  { label: 'Shop Bespoke',  href: '/bespoke',      sections: [], editorial: null },
-  { label: 'Our Standards', href: '/#standards',   sections: [], editorial: null },
-  { label: 'Sizing Kits',   href: '/sizing-kit',   sections: [], editorial: null },
-];
+};
 
 export default function Navbar() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unauthorizedFlash, setUnauthorizedFlash] = useState(false);
   const hoverTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -109,7 +46,7 @@ export default function Navbar() {
   const {
     cartOpen, searchOpen, cartCount,
     authUser, isAuthenticated, openAuthModal, signOut,
-    savedDesigns, vaultItems,
+    savedDesigns, vaultItems, categories, catalog,
   } = useJewelryStore();
   const count = cartCount();
   const location = useLocation();
@@ -117,6 +54,71 @@ export default function Navbar() {
   const userInitials = authUser
     ? `${authUser.firstName?.trim().charAt(0) || ''}${authUser.lastName?.trim().charAt(0) || ''}` || 'U'
     : '';
+
+  const activeCategories = useMemo(
+    () => categories.filter((c) => c.isActive !== false),
+    [categories]
+  );
+
+  // Build dynamic mega-menu items from live categories + static utility links
+  const navCategories = useMemo(() => {
+    return activeCategories.map((cat) => {
+      const catProducts = catalog.filter(
+        (p) =>
+          p.isActive !== false &&
+          (p.categoryId === cat.id || p.category.toUpperCase() === cat.code.toUpperCase())
+      );
+      const featuredProduct =
+        catProducts.find((p) => p.isNew) ||
+        catProducts.find((p) => p.isBestseller) ||
+        catProducts[0];
+
+      const sections: { heading: string; links: { label: string; href: string }[] }[] = [];
+
+      if (catProducts.length > 0) {
+        sections.push({
+          heading: cat.isJewelry ? 'BY STYLE' : 'FEATURED PIECES',
+          links: catProducts.slice(0, 4).map((p) => ({
+            label: p.name,
+            href: p.isConfigurable === false ? `/products/${p.slug}` : `/configure/${p.slug}`,
+          })),
+        });
+      }
+
+      if (JEWELRY_SECONDARY_LINKS[cat.code]) {
+        sections.push(JEWELRY_SECONDARY_LINKS[cat.code]);
+      }
+
+      return {
+        id: cat.id,
+        label: cat.name,
+        slug: cat.slug,
+        href: `/collections/${cat.slug}`,
+        description: cat.description,
+        sections,
+        editorial: featuredProduct
+          ? {
+              label: `${featuredProduct.isNew ? 'NEW — ' : featuredProduct.isBestseller ? 'ICON — ' : ''}${featuredProduct.name}`,
+              href:
+                featuredProduct.isConfigurable === false
+                  ? `/products/${featuredProduct.slug}`
+                  : `/configure/${featuredProduct.slug}`,
+              tag: featuredProduct.isNew ? 'New' : featuredProduct.isBestseller ? 'Bestseller' : cat.name,
+            }
+          : null,
+      };
+    });
+  }, [activeCategories, catalog]);
+
+  // Show up to 5 top-level categories directly, put overflow into "More" dropdown so navbar stays clean
+  const primaryCategories = navCategories.slice(0, 5);
+  const overflowCategories = navCategories.slice(5);
+
+  const staticLinks = [
+    { label: 'Shop Bespoke',  href: '/bespoke' },
+    { label: 'Our Standards', href: '/#standards' },
+    { label: 'Sizing Kits',   href: '/sizing-kit' },
+  ];
 
   // Detect unauthorized redirect
   useEffect(() => {
@@ -126,6 +128,12 @@ export default function Navbar() {
       return () => clearTimeout(t);
     }
   }, [location.search]);
+
+  // Close mobile menu on route change
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setOpenMenu(null);
+  }, [location.pathname]);
 
   // Close user menu on outside click
   useEffect(() => {
@@ -165,85 +173,163 @@ export default function Navbar() {
     >
       <div className="max-w-screen-xl mx-auto px-4 md:px-8">
         <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link to="/" className="flex flex-col leading-none" style={{ fontFamily: 'var(--font-serif)' }}>
-            <span className="text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>
-              Heirest
-            </span>
-            <span className="text-[0.55rem] tracking-[0.2em] uppercase" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}>
-              Fine Jewellery
-            </span>
-          </Link>
+          <div className="flex items-center gap-3">
+            {/* Mobile menu toggle */}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="lg:hidden p-1.5 -ml-1.5 transition-opacity hover:opacity-60"
+              aria-label="Toggle navigation menu"
+            >
+              {mobileMenuOpen ? <X size={20} style={{ color: 'var(--color-espresso)' }} /> : <Menu size={20} style={{ color: 'var(--color-espresso)' }} />}
+            </button>
+
+            {/* Logo */}
+            <Link to="/" className="flex flex-col leading-none" style={{ fontFamily: 'var(--font-serif)' }}>
+              <span className="text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>
+                Heliora
+              </span>
+              <span className="text-[0.5rem] tracking-[0.12em] uppercase" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}>
+                Made with Art, Worn with Grace.
+              </span>
+            </Link>
+          </div>
 
           {/* Desktop Nav */}
           <nav className="hidden lg:flex items-center gap-1">
-            {megaMenuData.map((item) => (
+            {primaryCategories.map((item) => {
+              const hasDropdown = item.sections.length > 0 || Boolean(item.editorial);
+              return (
+                <div
+                  key={item.id}
+                  className="relative"
+                  onMouseEnter={() => hasDropdown ? handleMouseEnter(item.label) : undefined}
+                  onMouseLeave={handleMouseLeave}
+                >
+                  <Link
+                    to={item.href}
+                    className="flex items-center gap-0.5 px-3 py-2 text-[0.75rem] tracking-[0.08em] uppercase transition-colors whitespace-nowrap"
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      color: location.pathname === item.href ? 'var(--color-champagne)' : 'var(--color-espresso)',
+                    }}
+                  >
+                    {item.label}
+                    {hasDropdown && <ChevronDown size={10} />}
+                  </Link>
+
+                  {/* Mega-menu dropdown */}
+                  {openMenu === item.label && hasDropdown && (
+                    <div
+                      className="absolute left-0 top-full mt-0 min-w-[540px] p-8 shadow-2xl grid grid-cols-3 gap-8 z-50"
+                      style={{ backgroundColor: 'var(--color-alabaster)', border: '1px solid var(--color-hairline)' }}
+                      onMouseEnter={() => handleMouseEnter(item.label)}
+                      onMouseLeave={handleMouseLeave}
+                    >
+                      {item.sections.map((section) => (
+                        <div key={section.heading}>
+                          <p className="section-label mb-4">{section.heading}</p>
+                          <ul className="space-y-3">
+                            {section.links.map((link) => (
+                              <li key={link.label}>
+                                <Link
+                                  to={link.href}
+                                  onClick={() => setOpenMenu(null)}
+                                  className="text-sm transition-colors hover:opacity-60"
+                                  style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontSize: '1rem', fontWeight: 300 }}
+                                >
+                                  {link.label}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                      {item.editorial && (
+                        <div className="col-span-1">
+                          <p className="section-label mb-4">FEATURED</p>
+                          <Link
+                            to={item.editorial.href}
+                            onClick={() => setOpenMenu(null)}
+                            className="block p-4 border transition-colors hover:border-[var(--color-champagne)]"
+                            style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
+                          >
+                            <span className="text-[0.6rem] tracking-widest uppercase mb-2 block" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)' }}>
+                              {item.editorial.tag}
+                            </span>
+                            <span style={{ fontFamily: 'var(--font-serif)', fontSize: '0.95rem', color: 'var(--color-espresso)' }}>
+                              {item.editorial.label}
+                            </span>
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Overflow Categories Dropdown when admin adds more */}
+            {overflowCategories.length > 0 && (
               <div
-                key={item.label}
                 className="relative"
-                onMouseEnter={() => item.sections.length > 0 ? handleMouseEnter(item.label) : undefined}
+                onMouseEnter={() => handleMouseEnter('__more')}
                 onMouseLeave={handleMouseLeave}
               >
-                <Link
-                  to={item.href}
-                  className="flex items-center gap-0.5 px-3 py-2 text-[0.75rem] tracking-[0.08em] uppercase transition-colors"
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    color: location.pathname === item.href ? 'var(--color-champagne)' : 'var(--color-espresso)',
-                  }}
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu(openMenu === '__more' ? null : '__more')}
+                  className="flex items-center gap-0.5 px-3 py-2 text-[0.75rem] tracking-[0.08em] uppercase transition-colors whitespace-nowrap"
+                  style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-espresso)' }}
                 >
-                  {item.label}
-                  {item.sections.length > 0 && <ChevronDown size={10} />}
-                </Link>
-
-                {/* Mega-menu dropdown */}
-                {openMenu === item.label && item.sections.length > 0 && (
+                  More Categories
+                  <ChevronDown size={10} />
+                </button>
+                {openMenu === '__more' && (
                   <div
-                    className="absolute left-0 top-full mt-0 min-w-[580px] p-8 shadow-2xl grid grid-cols-3 gap-8 z-50"
+                    className="absolute left-0 top-full mt-0 w-64 p-5 shadow-2xl z-50 space-y-3"
                     style={{ backgroundColor: 'var(--color-alabaster)', border: '1px solid var(--color-hairline)' }}
-                    onMouseEnter={() => handleMouseEnter(item.label)}
+                    onMouseEnter={() => handleMouseEnter('__more')}
                     onMouseLeave={handleMouseLeave}
                   >
-                    {item.sections.map((section) => (
-                      <div key={section.heading}>
-                        <p className="section-label mb-4">{section.heading}</p>
-                        <ul className="space-y-3">
-                          {section.links.map((link) => (
-                            <li key={link.label}>
-                              <Link
-                                to={link.href}
-                                onClick={() => setOpenMenu(null)}
-                                className="text-sm transition-colors hover:opacity-60"
-                                style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontSize: '1rem', fontWeight: 300 }}
-                              >
-                                {link.label}
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                    <p className="section-label mb-2">COLLECTIONS</p>
+                    {overflowCategories.map((cat) => (
+                      <Link
+                        key={cat.id}
+                        to={cat.href}
+                        onClick={() => setOpenMenu(null)}
+                        className="block py-1 text-base transition-colors hover:opacity-60"
+                        style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 300 }}
+                      >
+                        {cat.label}
+                      </Link>
                     ))}
-                    {item.editorial && (
-                      <div className="col-span-1">
-                        <p className="section-label mb-4">FEATURED</p>
-                        <Link
-                          to={item.editorial.href}
-                          onClick={() => setOpenMenu(null)}
-                          className="block p-4 border transition-colors hover:border-[var(--color-champagne)]"
-                          style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
-                        >
-                          <span className="text-[0.6rem] tracking-widest uppercase mb-2 block" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)' }}>
-                            {item.editorial.tag}
-                          </span>
-                          <span style={{ fontFamily: 'var(--font-serif)', fontSize: '0.95rem', color: 'var(--color-espresso)' }}>
-                            {item.editorial.label}
-                          </span>
-                        </Link>
-                      </div>
-                    )}
+                    <div className="pt-2 border-t" style={{ borderColor: 'var(--color-hairline)' }}>
+                      <Link
+                        to="/collections/all"
+                        onClick={() => setOpenMenu(null)}
+                        className="section-label hover:opacity-70"
+                        style={{ color: 'var(--color-champagne)' }}
+                      >
+                        View All Collections →
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>
+            )}
+
+            {staticLinks.map((item) => (
+              <Link
+                key={item.label}
+                to={item.href}
+                className="flex items-center gap-0.5 px-3 py-2 text-[0.75rem] tracking-[0.08em] uppercase transition-colors whitespace-nowrap"
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  color: location.pathname === item.href ? 'var(--color-champagne)' : 'var(--color-espresso)',
+                }}
+              >
+                {item.label}
+              </Link>
             ))}
           </nav>
 
@@ -392,46 +478,105 @@ export default function Navbar() {
         </div>
       </div>
 
+      {/* Mobile Nav Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="lg:hidden border-t px-4 py-5 space-y-5"
+          style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
+        >
+          <div>
+            <p className="section-label mb-3">Categories</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                to="/collections/all"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 border text-xs font-mono uppercase tracking-wider"
+                style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+              >
+                All Collections
+              </Link>
+              {navCategories.map((cat) => (
+                <Link
+                  key={cat.id}
+                  to={cat.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2 border text-xs font-mono uppercase tracking-wider"
+                  style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+                >
+                  {cat.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+          <div className="border-t pt-4 flex flex-wrap gap-4" style={{ borderColor: 'var(--color-hairline)' }}>
+            {staticLinks.map((link) => (
+              <Link
+                key={link.label}
+                to={link.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-xs font-mono uppercase tracking-wider"
+                style={{ color: 'var(--color-stone)' }}
+              >
+                {link.label}
+              </Link>
+            ))}
+            {isAdmin && (
+              <Link
+                to="/admin"
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-xs font-mono uppercase tracking-wider"
+                style={{ color: 'var(--color-champagne)' }}
+              >
+                Admin Console
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Logged-in quick-action bar (thin strip below nav) */}
       {isAuthenticated && authUser && (
         <div
-          className="border-t px-4 md:px-8 py-1.5 flex items-center gap-6"
+          className="border-t px-4 md:px-8 py-1.5 flex items-center gap-6 overflow-x-auto"
           style={{ borderColor: 'var(--color-hairline)', backgroundColor: isAdmin ? 'rgba(197,168,128,0.08)' : 'var(--color-ivory)' }}
         >
           {isAdmin ? (
             <>
-              <span className="text-[0.58rem] tracking-widest uppercase font-mono flex items-center gap-1.5" style={{ color: 'var(--color-champagne)' }}>
+              <span className="text-[0.58rem] tracking-widest uppercase font-mono flex items-center gap-1.5 whitespace-nowrap" style={{ color: 'var(--color-champagne)' }}>
                 <Shield size={9} style={{ color: 'var(--color-champagne)' }} />
                 Store Admin — Master Jeweller Access
               </span>
-              <div className="h-3 w-px" style={{ backgroundColor: 'var(--color-hairline)' }} />
-              <Link to="/admin" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-champagne)' }}>
+              <div className="h-3 w-px flex-shrink-0" style={{ backgroundColor: 'var(--color-hairline)' }} />
+              <Link to="/admin" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-champagne)' }}>
                 Dashboard
               </Link>
-              <Link to="/admin?tab=catalog" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+              <Link to="/admin?tab=categories" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
+                Categories
+              </Link>
+              <Link to="/admin?tab=catalog" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Catalog
               </Link>
-              <Link to="/admin?tab=pricing" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+              <Link to="/admin?tab=pricing" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Pricing
               </Link>
-              <Link to="/admin?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+              <Link to="/admin?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Orders
               </Link>
             </>
           ) : (
             <>
-              <span className="text-[0.58rem] tracking-widest uppercase font-mono flex items-center gap-1.5" style={{ color: 'var(--color-stone)' }}>
+              <span className="text-[0.58rem] tracking-widest uppercase font-mono flex items-center gap-1.5 whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 <Sparkles size={9} style={{ color: 'var(--color-champagne)' }} />
                 {authUser.membershipTier}
               </span>
-              <div className="h-3 w-px" style={{ backgroundColor: 'var(--color-hairline)' }} />
-              <Link to="/account?tab=vault" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+              <div className="h-3 w-px flex-shrink-0" style={{ backgroundColor: 'var(--color-hairline)' }} />
+              <Link to="/account?tab=vault" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 My Vault
               </Link>
-              <Link to="/account?tab=designs" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+              <Link to="/account?tab=designs" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 My Designs
               </Link>
-              <Link to="/account?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+              <Link to="/account?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Live Orders
               </Link>
             </>

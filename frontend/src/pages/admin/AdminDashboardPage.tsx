@@ -1,24 +1,24 @@
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutDashboard, Package, TrendingUp, Inbox, Globe,
+  LayoutDashboard, Package, TrendingUp, Inbox, Globe, FolderTree,
   Plus, Edit3, Trash2, Copy, ToggleLeft, ToggleRight,
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
   Shield, Truck, FlaskConical, Award, ImageIcon, Settings, Eye,
-  BarChart3, Users, Star, CreditCard,
+  BarChart3, Users, Star, CreditCard, Menu,
 } from 'lucide-react';
-import { useJewelryStore, STAGE_ORDER, STAGE_LABELS } from '../../store/useJewelryStore';
+import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
 import { adminApi } from '../../services/api';
-import { calculatePriceUSDWithRates } from '../../store/useJewelryStore';
 import type {
+  Category,
+  AdminCategoryInput,
   JewelryProduct,
   MetalPurity,
   MetalColor,
   StoneType,
   StoneCut,
   SettingStyle,
-  JewelryCategory,
   JewelryStyle,
   OrderStage,
   PricingRates,
@@ -35,11 +35,12 @@ const ADMIN_SUCCESS = '#2D8A5A';
 const ADMIN_DANGER = '#CC2244';
 
 // ── Sidebar nav items ─────────────────────────────────────────
-type AdminTab = 'overview' | 'catalog' | 'pricing' | 'orders' | 'cms';
+type AdminTab = 'overview' | 'categories' | 'catalog' | 'pricing' | 'orders' | 'cms';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} /> },
-  { id: 'catalog', label: 'Jewelry Catalog', icon: <Package size={15} /> },
+  { id: 'categories', label: 'Categories', icon: <FolderTree size={15} /> },
+  { id: 'catalog', label: 'Product Catalog', icon: <Package size={15} /> },
   { id: 'pricing', label: 'Pricing Matrix', icon: <TrendingUp size={15} /> },
   { id: 'orders', label: 'Order Pipeline', icon: <Inbox size={15} /> },
   { id: 'cms', label: 'Storefront CMS', icon: <Globe size={15} /> },
@@ -86,13 +87,6 @@ const SETTING_OPTIONS: { value: SettingStyle; label: string }[] = [
   { value: 'CHN', label: 'Channel' },
   { value: 'BAR', label: 'Bar' },
 ];
-const CATEGORY_OPTIONS: { value: JewelryCategory; label: string }[] = [
-  { value: 'RG', label: 'Rings' },
-  { value: 'PD', label: 'Pendants' },
-  { value: 'ER', label: 'Earrings' },
-  { value: 'BR', label: 'Bracelets' },
-  { value: 'NK', label: 'Necklaces' },
-];
 const STYLE_OPTIONS: { value: JewelryStyle; label: string }[] = [
   { value: '5S', label: '5-Stone' },
   { value: 'SL', label: 'Solitaire' },
@@ -104,6 +98,7 @@ const STYLE_OPTIONS: { value: JewelryStyle; label: string }[] = [
   { value: 'DR', label: 'Drop' },
   { value: 'HG', label: 'Huggie' },
   { value: 'TN', label: 'Tennis' },
+  { value: 'STD', label: 'Standard' },
 ];
 
 // ─────────────────────────────────────────────────────────────
@@ -119,6 +114,10 @@ const inputStyle: React.CSSProperties = {
   padding: '8px 12px',
   width: '100%',
   outline: 'none',
+};
+const selectStyle: React.CSSProperties = {
+  ...inputStyle,
+  backgroundColor: '#1C1B19',
 };
 const labelStyle: React.CSSProperties = {
   fontFamily: 'var(--font-mono)',
@@ -139,8 +138,9 @@ const btnPrimaryStyle: React.CSSProperties = {
   letterSpacing: '0.12em',
   textTransform: 'uppercase',
   cursor: 'pointer',
-  display: 'flex',
+  display: 'inline-flex',
   alignItems: 'center',
+  justifyContent: 'center',
   gap: 6,
 };
 const btnSecondaryStyle: React.CSSProperties = {
@@ -153,61 +153,102 @@ const btnSecondaryStyle: React.CSSProperties = {
   letterSpacing: '0.12em',
   textTransform: 'uppercase',
   cursor: 'pointer',
-  display: 'flex',
+  display: 'inline-flex',
   alignItems: 'center',
+  justifyContent: 'center',
   gap: 6,
 };
+
+function extractErrorMsg(err: any, fallback: string): string {
+  return (
+    err?.response?.data?.error?.message ||
+    err?.response?.data?.message ||
+    err?.message ||
+    fallback
+  );
+}
 
 // ─────────────────────────────────────────────────────────────
 // Main Admin Dashboard
 // ─────────────────────────────────────────────────────────────
 export default function AdminDashboardPage() {
-  const { authUser } = useJewelryStore();
+  const { authUser, adminSetCategories, adminSetCatalog, fetchOrders } = useJewelryStore();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Read ?tab= from URL on mount
+  // Read ?tab= from URL on mount and sync live admin data from backend
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab') as AdminTab | null;
     if (tab && NAV_ITEMS.some((n) => n.id === tab)) setActiveTab(tab);
   }, []);
 
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([adminApi.getCategories(), adminApi.getProducts()])
+      .then(([cats, prods]) => {
+        if (!mounted) return;
+        if (Array.isArray(cats)) adminSetCategories(cats);
+        if (Array.isArray(prods)) adminSetCatalog(prods);
+      })
+      .catch(() => { /* fallback state stays */ });
+    void fetchOrders();
+    return () => { mounted = false; };
+  }, [adminSetCategories, adminSetCatalog, fetchOrders]);
+
+  const selectTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    setMobileNavOpen(false);
+  };
+
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', backgroundColor: ADMIN_BG, fontFamily: 'var(--font-mono)' }}>
+    <div className="min-h-screen flex flex-col lg:flex-row" style={{ backgroundColor: ADMIN_BG, fontFamily: 'var(--font-mono)' }}>
+      {/* ── Mobile Admin Header ── */}
+      <div
+        className="lg:hidden flex items-center justify-between px-4 py-3 border-b"
+        style={{ backgroundColor: ADMIN_SURFACE, borderColor: ADMIN_BORDER }}
+      >
+        <div className="flex items-center gap-2">
+          <Shield size={14} style={{ color: ADMIN_CHAMPAGNE }} />
+          <span style={{ color: '#F3F1EC', fontFamily: 'var(--font-serif)', fontSize: '1.2rem' }}>Heliora Admin</span>
+        </div>
+        <button
+          onClick={() => setMobileNavOpen(!mobileNavOpen)}
+          style={{ ...btnSecondaryStyle, padding: '6px 10px' }}
+          aria-label="Toggle admin menu"
+        >
+          {mobileNavOpen ? <X size={15} /> : <Menu size={15} />}
+          {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+        </button>
+      </div>
+
       {/* ── Sidebar ── */}
       <aside
+        className={`${mobileNavOpen ? 'flex' : 'hidden'} lg:flex lg:w-60 flex-shrink-0 flex-col lg:sticky lg:top-0 lg:h-screen overflow-y-auto`}
         style={{
-          width: 240,
-          flexShrink: 0,
           backgroundColor: ADMIN_SURFACE,
           borderRight: `1px solid ${ADMIN_BORDER}`,
-          display: 'flex',
-          flexDirection: 'column',
           padding: '24px 0',
-          position: 'sticky',
-          top: 0,
-          height: '100vh',
-          overflowY: 'auto',
         }}
       >
         {/* Logo area */}
-        <div style={{ padding: '0 20px 24px', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
+        <div className="hidden lg:block" style={{ padding: '0 20px 24px', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <Shield size={14} style={{ color: ADMIN_CHAMPAGNE }} />
             <span style={{ color: ADMIN_CHAMPAGNE, fontSize: '0.65rem', letterSpacing: '0.2em', textTransform: 'uppercase' }}>Admin Console</span>
           </div>
-          <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC', fontWeight: 300 }}>Heirest</div>
+          <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC', fontWeight: 300 }}>Heliora</div>
           <div style={{ fontSize: '0.55rem', color: ADMIN_STONE, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
             {authUser?.authorHandle} · Master Jeweller
           </div>
         </div>
 
         {/* Nav items */}
-        <nav style={{ padding: '16px 0', flex: 1 }}>
+        <nav style={{ padding: '8px 0', flex: 1 }}>
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => selectTab(item.id)}
               style={{
                 width: '100%',
                 display: 'flex',
@@ -233,13 +274,13 @@ export default function AdminDashboardPage() {
         </nav>
 
         {/* Footer */}
-        <div style={{ padding: '16px 20px', borderTop: `1px solid ${ADMIN_BORDER}`, fontSize: '0.55rem', color: ADMIN_STONE }}>
-          HEIREST ADMIN v2.0 · BUILD 2026
+        <div className="hidden lg:block" style={{ padding: '16px 20px', borderTop: `1px solid ${ADMIN_BORDER}`, fontSize: '0.55rem', color: ADMIN_STONE }}>
+          HELIORA ADMIN v2.1 · MULTI-CATEGORY
         </div>
       </aside>
 
       {/* ── Main Content ── */}
-      <main style={{ flex: 1, overflowY: 'auto', padding: '32px 40px' }}>
+      <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -248,8 +289,9 @@ export default function AdminDashboardPage() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
           >
-            {activeTab === 'overview' && <OverviewModule onTabChange={setActiveTab} />}
-            {activeTab === 'catalog' && <CatalogManager />}
+            {activeTab === 'overview' && <OverviewModule onTabChange={selectTab} />}
+            {activeTab === 'categories' && <CategoryManager />}
+            {activeTab === 'catalog' && <CatalogManager onManageCategories={() => selectTab('categories')} />}
             {activeTab === 'pricing' && <PricingMatrixManager />}
             {activeTab === 'orders' && <OrderPipelineManager />}
             {activeTab === 'cms' && <StorefrontCmsManager />}
@@ -264,13 +306,13 @@ export default function AdminDashboardPage() {
 // Module 1: Executive Overview
 // ─────────────────────────────────────────────────────────────
 function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void }) {
-  const { orders, catalog, savedDesigns, vaultItems, communityDesigns } = useJewelryStore();
+  const { orders, catalog, categories, savedDesigns, vaultItems, communityDesigns } = useJewelryStore();
 
   const totalRevenue = orders.reduce((s, o) => s + o.totalUSD, 0);
   const activeOrders = orders.filter(
     (o) => o.currentStage !== 'dispatched' && o.currentStage !== 'specs_locked'
   ).length;
-  const sizingKitsSold = 127; // mock
+  const sizingKitsSold = 127;
   const communityTotal = communityDesigns.length;
 
   const kpis = [
@@ -309,7 +351,7 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
       <PageHeader title="Executive Overview" subtitle="Real-time store intelligence & operations hub" />
 
       {/* KPI cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 32 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
         {kpis.map((kpi) => (
           <div key={kpi.label} style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, padding: '20px 24px', borderRadius: 2 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
@@ -323,7 +365,7 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Recent Orders */}
         <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2 }}>
           <div style={{ padding: '16px 24px', borderBottom: `1px solid ${ADMIN_BORDER}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -332,7 +374,7 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
               View All <ArrowRight size={10} />
             </button>
           </div>
-          <div style={{ padding: 0 }}>
+          <div>
             {orders.map((order, i) => (
               <div key={order.id} style={{ padding: '12px 24px', borderBottom: i < orders.length - 1 ? `1px solid ${ADMIN_BORDER}` : 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
@@ -355,11 +397,11 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
           </div>
           <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {[
-              { label: '+ Add New Jewelry Model', tab: 'catalog' as AdminTab, icon: <Plus size={13} /> },
+              { label: '+ Manage / Add Categories', tab: 'categories' as AdminTab, icon: <FolderTree size={13} /> },
+              { label: '+ Add New Product', tab: 'catalog' as AdminTab, icon: <Plus size={13} /> },
               { label: 'Update Gold Spot Rate', tab: 'pricing' as AdminTab, icon: <TrendingUp size={13} /> },
               { label: 'Advance Order Stage', tab: 'orders' as AdminTab, icon: <ChevronRight size={13} /> },
               { label: 'Edit Homepage Hero', tab: 'cms' as AdminTab, icon: <Globe size={13} /> },
-              { label: 'Curate Community Designs', tab: 'cms' as AdminTab, icon: <Star size={13} /> },
             ].map((action) => (
               <button
                 key={action.label}
@@ -382,17 +424,26 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
 
       {/* Catalog summary */}
       <div style={{ marginTop: 24, backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: '16px 24px' }}>
-        <span style={{ fontSize: '0.65rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE }}>
-          Catalog Summary — {catalog.length} Products
-        </span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginTop: 16 }}>
-          {(['RG', 'PD', 'ER', 'BR', 'NK'] as const).map((cat) => {
-            const count = catalog.filter((p) => p.category === cat).length;
-            const names = { RG: 'Rings', PD: 'Pendants', ER: 'Earrings', BR: 'Bracelets', NK: 'Necklaces' };
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <span style={{ fontSize: '0.65rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE }}>
+            Catalog Summary — {catalog.length} Products across {categories.length} Categories
+          </span>
+          <button onClick={() => onTabChange('categories')} style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.58rem' }}>
+            Manage Categories <ArrowRight size={10} />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+          {categories.map((cat) => {
+            const count = catalog.filter(
+              (p) => p.categoryId === cat.id || p.category.toUpperCase() === cat.code.toUpperCase()
+            ).length;
             return (
-              <div key={cat} style={{ textAlign: 'center', padding: '12px 8px', border: `1px solid ${ADMIN_BORDER}` }}>
+              <div key={cat.id} style={{ textAlign: 'center', padding: '12px 8px', border: `1px solid ${ADMIN_BORDER}` }}>
                 <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', color: '#F3F1EC' }}>{count}</div>
-                <div style={{ fontSize: '0.58rem', color: ADMIN_STONE, textTransform: 'uppercase', letterSpacing: '0.1em' }}>{names[cat]}</div>
+                <div style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, textTransform: 'uppercase', letterSpacing: '0.1em' }}>{cat.name}</div>
+                <div style={{ fontSize: '0.52rem', color: ADMIN_STONE, marginTop: 2 }}>
+                  {cat.isJewelry ? 'Jewelry Config' : 'Standard'} {!cat.isActive && '· Hidden'}
+                </div>
               </div>
             );
           })}
@@ -403,148 +454,688 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
 }
 
 // ─────────────────────────────────────────────────────────────
-// Module 2: Catalog Manager
+// Module 2: Category Manager
 // ─────────────────────────────────────────────────────────────
-function CatalogManager() {
-  const { catalog, adminAddProduct, adminUpdateProduct, adminDeleteProduct, adminToggleProductStatus } = useJewelryStore();
+function CategoryManager() {
+  const {
+    categories,
+    catalog,
+    adminAddCategory,
+    adminUpdateCategory,
+    adminDeleteCategory,
+    fetchCategories,
+  } = useJewelryStore();
+
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const handleToggleActive = async (cat: Category) => {
+    setErrorBanner(null);
+    setBusyId(cat.id);
+    try {
+      const updated = await adminApi.updateCategory(cat.id, { isActive: !cat.isActive });
+      adminUpdateCategory(cat.id, updated);
+    } catch (err) {
+      setErrorBanner(extractErrorMsg(err, 'Failed to update category status'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (cat: Category) => {
+    setErrorBanner(null);
+    setBusyId(cat.id);
+    try {
+      await adminApi.deleteCategory(cat.id);
+      adminDeleteCategory(cat.id);
+      setDeleteTarget(null);
+    } catch (err) {
+      setErrorBanner(extractErrorMsg(err, 'Could not delete category'));
+      setDeleteTarget(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader title="Categories" subtitle="Create and manage storefront categories, slugs, and product experience types">
+        <button
+          style={btnPrimaryStyle}
+          onClick={() => {
+            setErrorBanner(null);
+            setEditingCategory(null);
+            setIsDrawerOpen(true);
+          }}
+        >
+          <Plus size={13} /> Add Category
+        </button>
+      </PageHeader>
+
+      {errorBanner && (
+        <div
+          className="mb-5 p-4 flex items-center justify-between gap-3"
+          style={{ backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.72rem' }}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+            <span>{errorBanner}</span>
+          </div>
+          <button onClick={() => setErrorBanner(null)} style={{ background: 'none', border: 'none', color: ADMIN_STONE, cursor: 'pointer' }}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {categories.map((cat) => {
+          const productCount = catalog.filter(
+            (p) => p.categoryId === cat.id || p.category.toUpperCase() === cat.code.toUpperCase()
+          ).length;
+
+          return (
+            <div
+              key={cat.id}
+              style={{
+                backgroundColor: ADMIN_SURFACE,
+                border: `1px solid ${ADMIN_BORDER}`,
+                borderRadius: 2,
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 16,
+              }}
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="w-9 h-9 rounded-sm flex-shrink-0 flex items-center justify-center text-[0.65rem] font-mono"
+                      style={{
+                        backgroundColor: (cat.accentColor || '#C5A880') + '26',
+                        border: `1px solid ${cat.accentColor || '#C5A880'}`,
+                        color: '#F3F1EC',
+                      }}
+                    >
+                      {cat.code}
+                    </div>
+                    <div className="min-w-0">
+                      <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.25rem', color: '#F3F1EC', fontWeight: 300 }}>
+                        {cat.name}
+                      </div>
+                      <div style={{ fontSize: '0.6rem', color: ADMIN_STONE }}>
+                        /collections/{cat.slug}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    disabled={busyId === cat.id}
+                    onClick={() => handleToggleActive(cat)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                    title={cat.isActive ? 'Active on storefront' : 'Hidden from storefront'}
+                  >
+                    {cat.isActive
+                      ? <><ToggleRight size={18} style={{ color: ADMIN_SUCCESS }} /><span style={{ fontSize: '0.58rem', color: ADMIN_SUCCESS }}>Active</span></>
+                      : <><ToggleLeft size={18} style={{ color: ADMIN_STONE }} /><span style={{ fontSize: '0.58rem', color: ADMIN_STONE }}>Hidden</span></>
+                    }
+                  </button>
+                </div>
+
+                {cat.description && (
+                  <p style={{ fontSize: '0.68rem', color: ADMIN_STONE, marginTop: 12, lineHeight: 1.5 }}>
+                    {cat.description}
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-3 border-t flex items-center justify-between gap-2 flex-wrap" style={{ borderColor: ADMIN_BORDER }}>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    style={{
+                      fontSize: '0.55rem',
+                      padding: '2px 7px',
+                      border: `1px solid ${cat.isJewelry ? 'rgba(197,168,128,0.4)' : 'rgba(138,134,126,0.35)'}`,
+                      color: cat.isJewelry ? ADMIN_CHAMPAGNE : '#F3F1EC',
+                    }}
+                  >
+                    {cat.isJewelry ? 'Jewelry Configurator' : 'Standard Product'}
+                  </span>
+                  <span style={{ fontSize: '0.58rem', color: ADMIN_STONE }}>
+                    {productCount} {productCount === 1 ? 'product' : 'products'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <ActionIconBtn
+                    icon={<Edit3 size={12} />}
+                    title="Edit Category"
+                    onClick={() => {
+                      setErrorBanner(null);
+                      setEditingCategory(cat);
+                      setIsDrawerOpen(true);
+                    }}
+                  />
+                  <ActionIconBtn
+                    icon={<Trash2 size={12} />}
+                    title="Delete Category"
+                    onClick={() => setDeleteTarget(cat)}
+                    danger
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Delete confirmation */}
+      {deleteTarget && (
+        <Overlay onClose={() => setDeleteTarget(null)}>
+          <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, padding: 28, maxWidth: 420, width: '90vw', borderRadius: 2 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+              <AlertCircle size={18} style={{ color: ADMIN_DANGER }} />
+              <span style={{ fontSize: '0.82rem', color: '#F3F1EC' }}>Delete Category "{deleteTarget.name}"</span>
+            </div>
+            <p style={{ fontSize: '0.7rem', color: ADMIN_STONE, marginBottom: 22, lineHeight: 1.6 }}>
+              Categories that still contain products cannot be deleted until their products are reassigned or removed.
+            </p>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button style={{ ...btnPrimaryStyle, backgroundColor: ADMIN_DANGER, color: '#fff' }} onClick={() => handleDelete(deleteTarget)}>
+                Delete Category
+              </button>
+              <button style={btnSecondaryStyle} onClick={() => setDeleteTarget(null)}>Cancel</button>
+            </div>
+          </div>
+        </Overlay>
+      )}
+
+      {/* Add / Edit Category Drawer */}
+      {isDrawerOpen && (
+        <CategoryFormDrawer
+          category={editingCategory}
+          onClose={() => { setIsDrawerOpen(false); setEditingCategory(null); }}
+          onSave={async (payload) => {
+            if (editingCategory) {
+              const updated = await adminApi.updateCategory(editingCategory.id, payload);
+              adminUpdateCategory(editingCategory.id, updated);
+            } else {
+              const created = await adminApi.createCategory(payload);
+              adminAddCategory(created);
+            }
+            void fetchCategories();
+            setIsDrawerOpen(false);
+            setEditingCategory(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CategoryFormDrawer({
+  category,
+  onClose,
+  onSave,
+}: {
+  category: Category | null;
+  onClose: () => void;
+  onSave: (payload: AdminCategoryInput) => Promise<void>;
+}) {
+  const [name, setName] = useState(category?.name ?? '');
+  const [slug, setSlug] = useState(category?.slug ?? '');
+  const [slugEdited, setSlugEdited] = useState(Boolean(category));
+  const [code, setCode] = useState(category?.code ?? '');
+  const [codeEdited, setCodeEdited] = useState(Boolean(category));
+  const [description, setDescription] = useState(category?.description ?? '');
+  const [accentColor, setAccentColor] = useState(category?.accentColor ?? '#C5A880');
+  const [imageUrl, setImageUrl] = useState(category?.imageUrl ?? '');
+  const [isJewelry, setIsJewelry] = useState(category?.isJewelry ?? false);
+  const [displayOrder, setDisplayOrder] = useState(category?.displayOrder ?? 10);
+  const [isActive, setIsActive] = useState(category?.isActive ?? true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const autoSlug = (val: string) =>
+    val.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+  const autoCode = (val: string) => {
+    const words = val.replace(/[^a-zA-Z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return words.slice(0, 4).map((w) => w[0]).join('').toUpperCase();
+    return (words[0] || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);
+  };
+
+  const handleNameChange = (val: string) => {
+    setName(val);
+    if (!slugEdited) setSlug(autoSlug(val));
+    if (!codeEdited) setCode(autoCode(val));
+  };
+
+  const handleSubmit = async () => {
+    setError(null);
+    if (!name.trim()) {
+      setError('Category name is required.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSave({
+        name: name.trim(),
+        slug: slug.trim() || autoSlug(name),
+        code: code.trim() || undefined,
+        description: description.trim(),
+        accentColor,
+        imageUrl: imageUrl.trim() || undefined,
+        isJewelry,
+        supportsConfigurator: isJewelry,
+        displayOrder: Number(displayOrder) || 0,
+        isActive,
+      });
+    } catch (err) {
+      setError(extractErrorMsg(err, 'Failed to save category. Ensure name and slug are unique.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ x: '100%' }}
+      animate={{ x: 0 }}
+      exit={{ x: '100%' }}
+      transition={{ type: 'spring', stiffness: 300, damping: 35 }}
+      className="fixed right-0 top-0 h-screen w-full max-w-[520px] z-[100] overflow-y-auto"
+      style={{
+        backgroundColor: ADMIN_SURFACE,
+        borderLeft: `1px solid ${ADMIN_BORDER}`,
+        boxShadow: '-32px 0 80px rgba(0,0,0,0.5)',
+      }}
+    >
+      <div style={{ padding: '20px 28px', borderBottom: `1px solid ${ADMIN_BORDER}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, backgroundColor: ADMIN_SURFACE, zIndex: 1 }}>
+        <div>
+          <div style={{ fontSize: '0.6rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE, marginBottom: 2 }}>
+            {category ? 'Edit Category' : 'New Store Category'}
+          </div>
+          <div style={{ fontSize: '1rem', color: '#F3F1EC', fontFamily: 'var(--font-serif)' }}>
+            {name || 'Untitled Category'}
+          </div>
+        </div>
+        <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: ADMIN_STONE }}>
+          <X size={18} />
+        </button>
+      </div>
+
+      <div style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {error && (
+          <div style={{ padding: 12, backgroundColor: 'rgba(204,34,68,0.14)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={15} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <FormSection title="Category Identity">
+          <FormField label="Category Name *">
+            <input
+              style={inputStyle}
+              value={name}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="e.g. Timepieces, Leather Goods, Fragrances..."
+            />
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField label="URL Slug *">
+              <input
+                style={inputStyle}
+                value={slug}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setSlug(autoSlug(e.target.value));
+                }}
+                placeholder="e.g. timepieces"
+              />
+            </FormField>
+            <FormField label="Short Code (SKU Prefix)">
+              <input
+                style={inputStyle}
+                value={code}
+                onChange={(e) => {
+                  setCodeEdited(true);
+                  setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8));
+                }}
+                placeholder="Auto-generated if blank"
+              />
+            </FormField>
+          </div>
+
+          <FormField label="Description">
+            <textarea
+              rows={2}
+              style={{ ...inputStyle, resize: 'vertical' }}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Brief editorial description shown on category page..."
+            />
+          </FormField>
+        </FormSection>
+
+        <FormSection title="Product Mode & Presentation">
+          <div>
+            <label style={labelStyle}>Product Experience</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setIsJewelry(false)}
+                style={{
+                  padding: '12px',
+                  textAlign: 'left',
+                  border: `1px solid ${!isJewelry ? ADMIN_CHAMPAGNE : ADMIN_BORDER}`,
+                  backgroundColor: !isJewelry ? 'rgba(197,168,128,0.12)' : 'transparent',
+                  cursor: 'pointer',
+                  borderRadius: 2,
+                }}
+              >
+                <div style={{ fontSize: '0.7rem', color: !isJewelry ? ADMIN_CHAMPAGNE : '#F3F1EC', marginBottom: 4 }}>
+                  Standard Product
+                </div>
+                <div style={{ fontSize: '0.58rem', color: ADMIN_STONE, lineHeight: 1.4 }}>
+                  Clean product detail page with fixed pricing. Jewelry fields optional.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsJewelry(true)}
+                style={{
+                  padding: '12px',
+                  textAlign: 'left',
+                  border: `1px solid ${isJewelry ? ADMIN_CHAMPAGNE : ADMIN_BORDER}`,
+                  backgroundColor: isJewelry ? 'rgba(197,168,128,0.12)' : 'transparent',
+                  cursor: 'pointer',
+                  borderRadius: 2,
+                }}
+              >
+                <div style={{ fontSize: '0.7rem', color: isJewelry ? ADMIN_CHAMPAGNE : '#F3F1EC', marginBottom: 4 }}>
+                  Jewelry Configurator
+                </div>
+                <div style={{ fontSize: '0.58rem', color: ADMIN_STONE, lineHeight: 1.4 }}>
+                  Full parametric metals, gemstones, cuts, settings & sizing.
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField label="Accent Color">
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} style={{ width: 36, height: 32, border: 'none', cursor: 'pointer', borderRadius: 2 }} />
+                <input style={{ ...inputStyle, flex: 1 }} value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
+              </div>
+            </FormField>
+            <FormField label="Display Order">
+              <input type="number" min={0} style={inputStyle} value={displayOrder} onChange={(e) => setDisplayOrder(Number(e.target.value))} />
+            </FormField>
+          </div>
+
+          <FormField label="Category Image URL (optional)">
+            <input
+              style={inputStyle}
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder="https://images.unsplash.com/..."
+            />
+          </FormField>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} style={{ accentColor: ADMIN_CHAMPAGNE }} />
+            <span style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>Visible in Storefront Navigation &amp; Home</span>
+          </label>
+        </FormSection>
+
+        <div style={{ display: 'flex', gap: 12, paddingTop: 8, borderTop: `1px solid ${ADMIN_BORDER}` }}>
+          <button style={btnPrimaryStyle} disabled={saving} onClick={handleSubmit}>
+            <Save size={13} /> {saving ? 'Saving...' : category ? 'Save Changes' : 'Create Category'}
+          </button>
+          <button style={btnSecondaryStyle} onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Module 3: Catalog Manager
+// ─────────────────────────────────────────────────────────────
+function CatalogManager({ onManageCategories }: { onManageCategories: () => void }) {
+  const {
+    catalog,
+    categories,
+    adminAddProduct,
+    adminUpdateProduct,
+    adminDeleteProduct,
+    adminToggleProductStatus,
+    fetchCatalog,
+  } = useJewelryStore();
+
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<JewelryCategory | 'ALL'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [editingProduct, setEditingProduct] = useState<JewelryProduct | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const filtered = useMemo(() =>
     catalog.filter((p) => {
-      const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) || p.slug.includes(search);
-      const matchCat = categoryFilter === 'ALL' || p.category === categoryFilter;
+      const matchSearch =
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.slug.toLowerCase().includes(search.toLowerCase()) ||
+        (p.sku ?? '').toLowerCase().includes(search.toLowerCase());
+      const matchCat =
+        categoryFilter === 'ALL' ||
+        p.categoryId === categoryFilter ||
+        p.category.toUpperCase() === categoryFilter.toUpperCase();
       return matchSearch && matchCat;
     }),
     [catalog, search, categoryFilter]
   );
 
-  const handleDuplicate = (product: JewelryProduct) => {
-    const dup: JewelryProduct = {
+  const handleDuplicate = async (product: JewelryProduct) => {
+    setErrorBanner(null);
+    const stamp = Date.now().toString().slice(-4);
+    const payload: Partial<JewelryProduct> = {
       ...product,
-      id: `prod-dup-${Date.now()}`,
-      slug: `${product.slug}-copy`,
+      id: undefined,
+      slug: `${product.slug}-copy-${stamp}`,
       name: `${product.name} (Copy)`,
     };
-    adminAddProduct(dup);
+    try {
+      const created = await adminApi.createProduct(payload);
+      adminAddProduct(created);
+    } catch (err) {
+      setErrorBanner(extractErrorMsg(err, 'Failed to duplicate product'));
+    }
   };
 
-  const handleDelete = (id: string) => {
-    adminDeleteProduct(id);
-    setDeleteConfirm(null);
+  const handleDelete = async (id: string) => {
+    setErrorBanner(null);
+    try {
+      await adminApi.deleteProduct(id);
+      adminDeleteProduct(id);
+      setDeleteConfirm(null);
+    } catch (err) {
+      setErrorBanner(extractErrorMsg(err, 'Failed to delete product'));
+      setDeleteConfirm(null);
+    }
+  };
+
+  const handleToggleStatus = async (product: JewelryProduct) => {
+    setErrorBanner(null);
+    const nextActive = product.isActive === false;
+    adminToggleProductStatus(product.id);
+    try {
+      await adminApi.updateProduct(product.id, { isActive: nextActive });
+    } catch (err) {
+      adminToggleProductStatus(product.id);
+      setErrorBanner(extractErrorMsg(err, 'Failed to update product status'));
+    }
   };
 
   return (
     <div>
-      <PageHeader title="Jewelry Catalog" subtitle="Build, edit and publish your bespoke product library">
-        <button style={btnPrimaryStyle} onClick={() => { setEditingProduct(null); setIsCreating(true); }}>
-          <Plus size={13} /> Add Jewelry Piece
+      <PageHeader title="Product Catalog" subtitle="Create, edit and publish jewelry and multi-category products">
+        <button style={btnSecondaryStyle} onClick={onManageCategories}>
+          <FolderTree size={13} /> Categories
+        </button>
+        <button style={btnPrimaryStyle} onClick={() => { setErrorBanner(null); setEditingProduct(null); setIsCreating(true); }}>
+          <Plus size={13} /> Add Product
         </button>
       </PageHeader>
 
+      {errorBanner && (
+        <div
+          className="mb-5 p-4 flex items-center justify-between gap-3"
+          style={{ backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.72rem' }}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+            <span>{errorBanner}</span>
+          </div>
+          <button onClick={() => setErrorBanner(null)} style={{ background: 'none', border: 'none', color: ADMIN_STONE, cursor: 'pointer' }}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, alignItems: 'center' }}>
+      <div className="flex flex-col md:flex-row gap-3 mb-5 md:items-center">
         <div style={{ position: 'relative', flex: 1 }}>
           <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: ADMIN_STONE }} />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or slug..."
+            placeholder="Search by name, slug, or SKU..."
             style={{ ...inputStyle, paddingLeft: 32 }}
           />
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {(['ALL', 'RG', 'PD', 'ER', 'BR', 'NK'] as const).map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setCategoryFilter(cat)}
-              style={{
-                ...btnSecondaryStyle,
-                fontSize: '0.58rem',
-                padding: '6px 12px',
-                backgroundColor: categoryFilter === cat ? 'rgba(197,168,128,0.15)' : 'transparent',
-                color: categoryFilter === cat ? ADMIN_CHAMPAGNE : ADMIN_STONE,
-                borderColor: categoryFilter === cat ? ADMIN_CHAMPAGNE : ADMIN_BORDER,
-              }}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            onClick={() => setCategoryFilter('ALL')}
+            style={{
+              ...btnSecondaryStyle,
+              fontSize: '0.58rem',
+              padding: '6px 12px',
+              backgroundColor: categoryFilter === 'ALL' ? 'rgba(197,168,128,0.15)' : 'transparent',
+              color: categoryFilter === 'ALL' ? ADMIN_CHAMPAGNE : ADMIN_STONE,
+              borderColor: categoryFilter === 'ALL' ? ADMIN_CHAMPAGNE : ADMIN_BORDER,
+            }}
+          >
+            ALL
+          </button>
+          {categories.map((cat) => {
+            const isSelected = categoryFilter === cat.id || categoryFilter === cat.code;
+            return (
+              <button
+                key={cat.id}
+                onClick={() => setCategoryFilter(cat.code)}
+                style={{
+                  ...btnSecondaryStyle,
+                  fontSize: '0.58rem',
+                  padding: '6px 12px',
+                  backgroundColor: isSelected ? 'rgba(197,168,128,0.15)' : 'transparent',
+                  color: isSelected ? ADMIN_CHAMPAGNE : ADMIN_STONE,
+                  borderColor: isSelected ? ADMIN_CHAMPAGNE : ADMIN_BORDER,
+                }}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Product Table */}
-      <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, overflow: 'hidden' }}>
-        {/* Header row */}
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 100px', padding: '10px 20px', borderBottom: `1px solid ${ADMIN_BORDER}`, backgroundColor: ADMIN_PANEL }}>
-          {['Product', 'Category', 'Base Labor', 'Metal Weight', 'Status', 'Actions'].map((h) => (
-            <span key={h} style={{ fontSize: '0.58rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: ADMIN_STONE }}>{h}</span>
-          ))}
-        </div>
+      {/* Product Table (scrollable on narrow screens) */}
+      <div className="overflow-x-auto" style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2 }}>
+        <div className="min-w-[700px]">
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 1fr 1fr 1fr 110px', padding: '10px 20px', borderBottom: `1px solid ${ADMIN_BORDER}`, backgroundColor: ADMIN_PANEL }}>
+            {['Product', 'Category', 'Price / Labor', 'Type / Weight', 'Status', 'Actions'].map((h) => (
+              <span key={h} style={{ fontSize: '0.58rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: ADMIN_STONE }}>{h}</span>
+            ))}
+          </div>
 
-        {filtered.map((product, i) => (
-          <div
-            key={product.id}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 100px',
-              padding: '12px 20px',
-              borderBottom: i < filtered.length - 1 ? `1px solid ${ADMIN_BORDER}` : 'none',
-              alignItems: 'center',
-              transition: 'background 0.15s',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ADMIN_PANEL)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-          >
-            <div>
-              <div style={{ fontSize: '0.78rem', color: '#F3F1EC', marginBottom: 2 }}>{product.name}</div>
-              <div style={{ fontSize: '0.58rem', color: ADMIN_STONE }}>{product.slug}</div>
-            </div>
-            <div>
-              <span style={{ fontSize: '0.62rem', color: ADMIN_CHAMPAGNE, padding: '2px 6px', border: `1px solid rgba(197,168,128,0.3)`, borderRadius: 2 }}>
-                {CATEGORY_OPTIONS.find(c => c.value === product.category)?.label ?? product.category}
-              </span>
-            </div>
-            <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>${product.baseCraftsmanshipFee}</div>
-            <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>{product.metalWeightGrams}g</div>
-            <div>
-              <button
-                onClick={() => adminToggleProductStatus(product.id)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+          {filtered.map((product, i) => {
+            const catObj = categories.find(
+              (c) => c.id === product.categoryId || c.code.toUpperCase() === product.category.toUpperCase()
+            );
+            const displayPrice = product.price ?? product.baseCraftsmanshipFee;
+            const isConfigurable = product.isConfigurable !== false;
+
+            return (
+              <div
+                key={product.id}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '2fr 1.2fr 1fr 1fr 1fr 110px',
+                  padding: '12px 20px',
+                  borderBottom: i < filtered.length - 1 ? `1px solid ${ADMIN_BORDER}` : 'none',
+                  alignItems: 'center',
+                  transition: 'background 0.15s',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ADMIN_PANEL)}
+                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                {(product as any).isActive !== false
-                  ? <><ToggleRight size={18} style={{ color: ADMIN_SUCCESS }} /><span style={{ fontSize: '0.6rem', color: ADMIN_SUCCESS }}>Active</span></>
-                  : <><ToggleLeft size={18} style={{ color: ADMIN_STONE }} /><span style={{ fontSize: '0.6rem', color: ADMIN_STONE }}>Draft</span></>
-                }
-              </button>
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <ActionIconBtn icon={<Edit3 size={12} />} title="Edit" onClick={() => { setEditingProduct(product); setIsCreating(true); }} />
-              <ActionIconBtn icon={<Copy size={12} />} title="Duplicate" onClick={() => handleDuplicate(product)} />
-              <ActionIconBtn
-                icon={<Trash2 size={12} />}
-                title="Delete"
-                onClick={() => setDeleteConfirm(product.id)}
-                danger
-              />
-            </div>
-          </div>
-        ))}
+                <div className="pr-3">
+                  <div style={{ fontSize: '0.78rem', color: '#F3F1EC', marginBottom: 2 }}>{product.name}</div>
+                  <div style={{ fontSize: '0.58rem', color: ADMIN_STONE }}>{product.slug}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.62rem', color: ADMIN_CHAMPAGNE, padding: '2px 6px', border: `1px solid rgba(197,168,128,0.3)`, borderRadius: 2 }}>
+                    {catObj?.name ?? product.category}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>${Number(displayPrice).toLocaleString()}</div>
+                <div style={{ fontSize: '0.66rem', color: ADMIN_STONE }}>
+                  {isConfigurable ? `${product.metalWeightGrams}g · Config` : 'Standard'}
+                </div>
+                <div>
+                  <button
+                    onClick={() => handleToggleStatus(product)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                  >
+                    {product.isActive !== false
+                      ? <><ToggleRight size={18} style={{ color: ADMIN_SUCCESS }} /><span style={{ fontSize: '0.6rem', color: ADMIN_SUCCESS }}>Active</span></>
+                      : <><ToggleLeft size={18} style={{ color: ADMIN_STONE }} /><span style={{ fontSize: '0.6rem', color: ADMIN_STONE }}>Draft</span></>
+                    }
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <ActionIconBtn icon={<Edit3 size={12} />} title="Edit" onClick={() => { setEditingProduct(product); setIsCreating(true); }} />
+                  <ActionIconBtn icon={<Copy size={12} />} title="Duplicate" onClick={() => handleDuplicate(product)} />
+                  <ActionIconBtn
+                    icon={<Trash2 size={12} />}
+                    title="Delete"
+                    onClick={() => setDeleteConfirm(product.id)}
+                    danger
+                  />
+                </div>
+              </div>
+            );
+          })}
 
-        {filtered.length === 0 && (
-          <div style={{ padding: 40, textAlign: 'center', color: ADMIN_STONE, fontSize: '0.72rem' }}>
-            No products found matching your filters.
-          </div>
-        )}
+          {filtered.length === 0 && (
+            <div style={{ padding: 40, textAlign: 'center', color: ADMIN_STONE, fontSize: '0.72rem' }}>
+              No products found matching your filters.
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Delete confirmation */}
       {deleteConfirm && (
         <Overlay onClose={() => setDeleteConfirm(null)}>
-          <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, padding: 32, width: 420, borderRadius: 2 }}>
+          <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, padding: 32, maxWidth: 420, width: '90vw', borderRadius: 2 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
               <AlertCircle size={18} style={{ color: ADMIN_DANGER }} />
               <span style={{ fontSize: '0.8rem', color: '#F3F1EC' }}>Confirm Delete</span>
@@ -553,7 +1144,7 @@ function CatalogManager() {
               This will permanently remove the product from the catalog and it will no longer appear on the storefront.
             </p>
             <div style={{ display: 'flex', gap: 12 }}>
-              <button style={{ ...btnPrimaryStyle, backgroundColor: ADMIN_DANGER }} onClick={() => handleDelete(deleteConfirm)}>
+              <button style={{ ...btnPrimaryStyle, backgroundColor: ADMIN_DANGER, color: '#fff' }} onClick={() => handleDelete(deleteConfirm)}>
                 Delete Product
               </button>
               <button style={btnSecondaryStyle} onClick={() => setDeleteConfirm(null)}>Cancel</button>
@@ -566,15 +1157,17 @@ function CatalogManager() {
       {isCreating && (
         <ProductFormDrawer
           product={editingProduct}
+          categories={categories}
           onClose={() => { setIsCreating(false); setEditingProduct(null); }}
-          onSave={(p) => {
+          onSave={async (payload) => {
             if (editingProduct) {
-              adminUpdateProduct(editingProduct.id, p);
-              adminApi.updateProduct(editingProduct.id, p);
+              const updated = await adminApi.updateProduct(editingProduct.id, payload);
+              adminUpdateProduct(editingProduct.id, updated);
             } else {
-              adminAddProduct(p);
-              adminApi.createProduct(p);
+              const created = await adminApi.createProduct(payload);
+              adminAddProduct(created);
             }
+            void fetchCatalog();
             setIsCreating(false);
             setEditingProduct(null);
           }}
@@ -584,40 +1177,93 @@ function CatalogManager() {
   );
 }
 
-// ─── Product Form Drawer ──────────────────────────────────────
+// ─── Product Form Drawer (Adapts to Jewelry vs Standard Categories) ──────
 function ProductFormDrawer({
   product,
+  categories,
   onClose,
   onSave,
 }: {
   product: JewelryProduct | null;
+  categories: Category[];
   onClose: () => void;
-  onSave: (p: JewelryProduct) => void;
+  onSave: (p: Partial<JewelryProduct>) => Promise<void>;
 }) {
-  const [form, setForm] = useState<Partial<JewelryProduct>>(
-    product ?? {
-      name: '',
-      slug: '',
-      category: 'RG',
-      style: '5S',
-      shortDescription: '',
-      baseCraftsmanshipFee: 400,
-      metalWeightGrams: 3.5,
-      availableMetals: ['14K', '18K'],
-      availableMetalColors: ['YG', 'WG'],
-      availableStones: ['WLD'],
-      availableCuts: ['RND', 'OV'],
-      availableSettings: ['CLW', 'BEZ'],
-      availableCaratWeights: [0.5, 1.0, 1.5],
-      imagePlaceholderColor: '#C5A880',
-      tags: [],
-      isNew: false,
-      isBestseller: false,
+  const defaultCat = categories[0];
+  const initialCat = product
+    ? categories.find((c) => c.id === product.categoryId || c.code === product.category) ?? defaultCat
+    : defaultCat;
+
+  const initialConfigurable =
+    product?.isConfigurable !== undefined
+      ? product.isConfigurable
+      : initialCat?.supportsConfigurator ?? true;
+
+  const [form, setForm] = useState<Partial<JewelryProduct>>(() => ({
+    name: product?.name ?? '',
+    slug: product?.slug ?? '',
+    category: product?.category ?? initialCat?.code ?? 'RG',
+    categoryId: product?.categoryId ?? initialCat?.id ?? undefined,
+    style: product?.style ?? (initialConfigurable ? 'SL' : 'STD'),
+    shortDescription: product?.shortDescription ?? '',
+    price: product?.price ?? product?.baseCraftsmanshipFee ?? 250,
+    baseCraftsmanshipFee: product?.baseCraftsmanshipFee ?? product?.price ?? 250,
+    metalWeightGrams: product?.metalWeightGrams ?? (initialConfigurable ? 3.5 : 0),
+    availableMetals: product?.availableMetals ?? (initialConfigurable ? ['14K', '18K'] : []),
+    availableMetalColors: product?.availableMetalColors ?? (initialConfigurable ? ['YG', 'WG'] : []),
+    availableStones: product?.availableStones ?? (initialConfigurable ? ['WLD'] : []),
+    availableCuts: product?.availableCuts ?? (initialConfigurable ? ['RND', 'OV'] : []),
+    availableSettings: product?.availableSettings ?? (initialConfigurable ? ['CLW', 'BEZ'] : []),
+    availableCaratWeights: product?.availableCaratWeights ?? (initialConfigurable ? [0.5, 1.0, 1.5] : []),
+    isConfigurable: initialConfigurable,
+    sku: product?.sku ?? '',
+    stockQuantity: product?.stockQuantity ?? null,
+    studioImageUrl: product?.studioImageUrl ?? '',
+    lifestyleImageUrl: product?.lifestyleImageUrl ?? '',
+    imagePlaceholderColor: product?.imagePlaceholderColor ?? initialCat?.accentColor ?? '#C5A880',
+    tags: product?.tags ?? [],
+    isNew: product?.isNew ?? false,
+    isBestseller: product?.isBestseller ?? false,
+    isActive: product?.isActive ?? true,
+  }));
+
+  const [tagsText, setTagsText] = useState((product?.tags ?? []).join(', '));
+  const [specRows, setSpecRows] = useState<{ key: string; value: string }[]>(() => {
+    if (product?.specifications) {
+      return Object.entries(product.specifications).map(([key, value]) => ({
+        key,
+        value: String(value),
+      }));
     }
+    return [];
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedCategory = categories.find(
+    (c) => c.id === form.categoryId || c.code === form.category
   );
 
   const update = (key: keyof JewelryProduct, value: any) =>
     setForm((f) => ({ ...f, [key]: value }));
+
+  const handleCategoryChange = (catId: string) => {
+    const cat = categories.find((c) => c.id === catId);
+    if (!cat) return;
+    setForm((f) => ({
+      ...f,
+      categoryId: cat.id,
+      category: cat.code,
+      isConfigurable: cat.supportsConfigurator,
+      style: cat.supportsConfigurator ? (f.style === 'STD' ? 'SL' : f.style) : 'STD',
+      availableMetals: cat.supportsConfigurator && (f.availableMetals?.length ?? 0) === 0 ? ['14K', '18K'] : f.availableMetals,
+      availableMetalColors: cat.supportsConfigurator && (f.availableMetalColors?.length ?? 0) === 0 ? ['YG', 'WG'] : f.availableMetalColors,
+      availableStones: cat.supportsConfigurator && (f.availableStones?.length ?? 0) === 0 ? ['WLD'] : f.availableStones,
+      availableCuts: cat.supportsConfigurator && (f.availableCuts?.length ?? 0) === 0 ? ['RND'] : f.availableCuts,
+      availableSettings: cat.supportsConfigurator && (f.availableSettings?.length ?? 0) === 0 ? ['CLW'] : f.availableSettings,
+      availableCaratWeights: cat.supportsConfigurator && (f.availableCaratWeights?.length ?? 0) === 0 ? [0.5, 1.0] : f.availableCaratWeights,
+    }));
+  };
 
   const toggleArrayItem = <T,>(key: keyof JewelryProduct, val: T) => {
     const arr = (form[key] as T[]) ?? [];
@@ -625,44 +1271,106 @@ function ProductFormDrawer({
     update(key, next);
   };
 
-  const skuPreview = `${form.category}-${form.style}-${form.availableCuts?.[0] ?? 'RND'}-${form.availableMetals?.[0] ?? '18K'}${form.availableMetalColors?.[0] ?? 'YG'}-${form.availableStones?.[0] ?? 'WLD'}`;
+  const isJewelryMode = Boolean(form.isConfigurable);
 
-  const handleSave = () => {
-    const slug = form.slug || form.name?.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || '';
-    const product: JewelryProduct = {
-      id: `prod-${Date.now()}`,
+  const skuPreview = isJewelryMode
+    ? `${form.category}-${form.style}-${form.availableCuts?.[0] ?? 'RND'}-${form.availableMetals?.[0] ?? '18K'}${form.availableMetalColors?.[0] ?? 'YG'}-${form.availableStones?.[0] ?? 'WLD'}`
+    : (form.sku || `${form.category || 'STD'}-${(form.slug || form.name || 'ITEM').toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 12)}`);
+
+  const handleSave = async () => {
+    setError(null);
+    if (!form.name?.trim()) {
+      setError('Product name is required.');
+      return;
+    }
+
+    const slug =
+      form.slug?.trim() ||
+      form.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+    const parsedTags = tagsText
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+
+    const specsRecord: Record<string, string> = {};
+    specRows.forEach((r) => {
+      if (r.key.trim() && r.value.trim()) {
+        specsRecord[r.key.trim()] = r.value.trim();
+      }
+    });
+
+    const priceNum = Number(form.price ?? form.baseCraftsmanshipFee ?? 0);
+    const laborNum = isJewelryMode ? Number(form.baseCraftsmanshipFee ?? priceNum) : priceNum;
+
+    const payload: Partial<JewelryProduct> = {
+      name: form.name.trim(),
       slug,
-      name: form.name ?? 'Untitled',
+      category: form.category ?? selectedCategory?.code ?? 'STD',
+      categoryId: form.categoryId ?? selectedCategory?.id,
+      style: isJewelryMode ? (form.style || 'SL') : 'STD',
       shortDescription: form.shortDescription ?? '',
-      category: form.category ?? 'RG',
-      style: form.style ?? '5S',
-      baseCraftsmanshipFee: Number(form.baseCraftsmanshipFee) || 0,
-      metalWeightGrams: Number(form.metalWeightGrams) || 0,
-      availableMetals: form.availableMetals ?? ['18K'],
-      availableMetalColors: form.availableMetalColors ?? ['YG'],
-      availableStones: form.availableStones ?? ['WLD'],
-      availableCuts: form.availableCuts ?? ['RND'],
-      availableSettings: form.availableSettings ?? ['CLW'],
-      availableCaratWeights: form.availableCaratWeights ?? [1.0],
+      price: priceNum,
+      baseCraftsmanshipFee: laborNum,
+      metalWeightGrams: isJewelryMode ? Number(form.metalWeightGrams || 0) : 0,
+      isConfigurable: isJewelryMode,
+      sku: form.sku?.trim() || undefined,
+      stockQuantity: form.stockQuantity !== null && form.stockQuantity !== undefined && String(form.stockQuantity) !== ''
+        ? Number(form.stockQuantity)
+        : null,
+      specifications: Object.keys(specsRecord).length > 0 ? specsRecord : null,
+      studioImageUrl: form.studioImageUrl?.trim() || undefined,
+      lifestyleImageUrl: form.lifestyleImageUrl?.trim() || undefined,
       imagePlaceholderColor: form.imagePlaceholderColor ?? '#C5A880',
-      tags: form.tags ?? [],
-      isNew: form.isNew,
-      isBestseller: form.isBestseller,
-      defaultConfig: {
-        category: form.category ?? 'RG',
-        style: form.style ?? '5S',
-        setting: form.availableSettings?.[0] ?? 'CLW',
-        cut: form.availableCuts?.[0] ?? 'RND',
-        caratWeight: form.availableCaratWeights?.[0] ?? 1.0,
-        metalPurity: form.availableMetals?.[0] ?? '18K',
-        metalColor: form.availableMetalColors?.[0] ?? 'YG',
-        stone: form.availableStones?.[0] ?? 'WLD',
-        orientation: 'NS',
-        stoneCount: 1,
-        quantity: 1,
-      },
+      tags: parsedTags,
+      isNew: Boolean(form.isNew),
+      isBestseller: Boolean(form.isBestseller),
+      isActive: form.isActive !== false,
+      ...(isJewelryMode
+        ? {
+            availableMetals: form.availableMetals ?? ['18K'],
+            availableMetalColors: form.availableMetalColors ?? ['YG'],
+            availableStones: form.availableStones ?? ['WLD'],
+            availableCuts: form.availableCuts ?? ['RND'],
+            availableSettings: form.availableSettings ?? ['CLW'],
+            availableCaratWeights: form.availableCaratWeights ?? [1.0],
+            defaultConfig: {
+              category: form.category ?? 'RG',
+              style: form.style ?? 'SL',
+              setting: form.availableSettings?.[0] ?? 'CLW',
+              cut: form.availableCuts?.[0] ?? 'RND',
+              caratWeight: form.availableCaratWeights?.[0] ?? 1.0,
+              metalPurity: form.availableMetals?.[0] ?? '18K',
+              metalColor: form.availableMetalColors?.[0] ?? 'YG',
+              stone: form.availableStones?.[0] ?? 'WLD',
+              orientation: 'NS',
+              stoneCount: 1,
+              quantity: 1,
+            },
+          }
+        : {
+            availableMetals: [],
+            availableMetalColors: [],
+            availableStones: [],
+            availableCuts: [],
+            availableSettings: [],
+            availableCaratWeights: [],
+            defaultConfig: {
+              category: form.category ?? 'STD',
+              style: 'STD',
+              quantity: 1,
+            } as any,
+          }),
     };
-    onSave(product);
+
+    setSaving(true);
+    try {
+      await onSave(payload);
+    } catch (err) {
+      setError(extractErrorMsg(err, 'Failed to save product'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -671,16 +1379,10 @@ function ProductFormDrawer({
       animate={{ x: 0 }}
       exit={{ x: '100%' }}
       transition={{ type: 'spring', stiffness: 300, damping: 35 }}
+      className="fixed right-0 top-0 h-screen w-full max-w-[580px] z-[100] overflow-y-auto"
       style={{
-        position: 'fixed',
-        right: 0,
-        top: 0,
-        height: '100vh',
-        width: 560,
         backgroundColor: ADMIN_SURFACE,
         borderLeft: `1px solid ${ADMIN_BORDER}`,
-        zIndex: 100,
-        overflowY: 'auto',
         boxShadow: '-32px 0 80px rgba(0,0,0,0.5)',
       }}
     >
@@ -688,10 +1390,10 @@ function ProductFormDrawer({
       <div style={{ padding: '20px 28px', borderBottom: `1px solid ${ADMIN_BORDER}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, backgroundColor: ADMIN_SURFACE, zIndex: 1 }}>
         <div>
           <div style={{ fontSize: '0.6rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE, marginBottom: 2 }}>
-            {product ? 'Edit' : 'New'} Jewelry Piece
+            {product ? 'Edit' : 'New'} {isJewelryMode ? 'Jewelry Piece' : 'Product'}
           </div>
           <div style={{ fontSize: '1rem', color: '#F3F1EC', fontFamily: 'var(--font-serif)' }}>
-            {form.name || 'Untitled Piece'}
+            {form.name || 'Untitled Product'}
           </div>
         </div>
         <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: ADMIN_STONE }}>
@@ -701,88 +1403,200 @@ function ProductFormDrawer({
 
       {/* Form */}
       <div style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}>
+        {error && (
+          <div style={{ padding: 12, backgroundColor: 'rgba(204,34,68,0.14)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={15} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
         {/* Basic info */}
         <FormSection title="Basic Information">
           <FormField label="Product Name *">
-            <input style={inputStyle} value={form.name ?? ''} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Georgian Bezel Pendant" />
+            <input style={inputStyle} value={form.name ?? ''} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Signature Chronograph or Georgian Ring" />
           </FormField>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField label="Slug (URL)">
-              <input style={inputStyle} value={form.slug ?? ''} onChange={(e) => update('slug', e.target.value)} placeholder="georgian-bezel-pendant" />
+              <input style={inputStyle} value={form.slug ?? ''} onChange={(e) => update('slug', e.target.value)} placeholder="auto-generated-from-name" />
             </FormField>
-            <FormField label="Category">
-              <select style={inputStyle} value={form.category} onChange={(e) => update('category', e.target.value as JewelryCategory)}>
-                {CATEGORY_OPTIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            <FormField label="Category *">
+              <select
+                style={selectStyle}
+                value={selectedCategory?.id ?? ''}
+                onChange={(e) => handleCategoryChange(e.target.value)}
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.isJewelry ? 'Jewelry' : 'Standard'})
+                  </option>
+                ))}
               </select>
             </FormField>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <FormField label="Style">
-              <select style={inputStyle} value={form.style} onChange={(e) => update('style', e.target.value as JewelryStyle)}>
-                {STYLE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-            </FormField>
-            <FormField label="Image Color">
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '8px 10px', border: `1px solid ${ADMIN_BORDER}`, backgroundColor: ADMIN_PANEL }}>
+            <input
+              type="checkbox"
+              checked={isJewelryMode}
+              onChange={(e) => update('isConfigurable', e.target.checked)}
+              style={{ accentColor: ADMIN_CHAMPAGNE }}
+            />
+            <span style={{ fontSize: '0.65rem', color: '#F3F1EC' }}>
+              Enable 3D Jewelry Configurator (metals, gemstones, cuts &amp; sizing)
+            </span>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {isJewelryMode ? (
+              <FormField label="Style">
+                <select style={selectStyle} value={form.style} onChange={(e) => update('style', e.target.value as JewelryStyle)}>
+                  {STYLE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+              </FormField>
+            ) : (
+              <FormField label="SKU (optional)">
+                <input style={inputStyle} value={form.sku ?? ''} onChange={(e) => update('sku', e.target.value)} placeholder="e.g. WT-CHRONO-01" />
+              </FormField>
+            )}
+            <FormField label="Card Accent Color">
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input type="color" value={form.imagePlaceholderColor ?? '#C5A880'} onChange={(e) => update('imagePlaceholderColor', e.target.value)} style={{ width: 36, height: 32, border: 'none', cursor: 'pointer', borderRadius: 2 }} />
                 <input style={{ ...inputStyle, flex: 1 }} value={form.imagePlaceholderColor ?? ''} onChange={(e) => update('imagePlaceholderColor', e.target.value)} />
               </div>
             </FormField>
           </div>
+
           <FormField label="Short Description">
-            <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={form.shortDescription ?? ''} onChange={(e) => update('shortDescription', e.target.value)} placeholder="One sentence about this piece..." />
+            <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={form.shortDescription ?? ''} onChange={(e) => update('shortDescription', e.target.value)} placeholder="Concise description shown on cards and detail page..." />
           </FormField>
         </FormSection>
 
-        {/* Pricing */}
-        <FormSection title="Pricing & Weight">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <FormField label="Base Labor Cost ($)">
-              <input type="number" style={inputStyle} value={form.baseCraftsmanshipFee ?? ''} onChange={(e) => update('baseCraftsmanshipFee', Number(e.target.value))} placeholder="400" />
+        {/* Pricing & Media */}
+        <FormSection title={isJewelryMode ? 'Pricing & Weight' : 'Pricing, Inventory & Media'}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {isJewelryMode ? (
+              <>
+                <FormField label="Base Labor Cost ($ USD)">
+                  <input type="number" style={inputStyle} value={form.baseCraftsmanshipFee ?? ''} onChange={(e) => update('baseCraftsmanshipFee', Number(e.target.value))} placeholder="400" />
+                </FormField>
+                <FormField label="Metal Weight (grams)">
+                  <input type="number" style={inputStyle} value={form.metalWeightGrams ?? ''} onChange={(e) => update('metalWeightGrams', Number(e.target.value))} placeholder="3.5" step="0.1" />
+                </FormField>
+              </>
+            ) : (
+              <>
+                <FormField label="Price ($ USD) *">
+                  <input type="number" min={0} step="0.01" style={inputStyle} value={form.price ?? form.baseCraftsmanshipFee ?? ''} onChange={(e) => { update('price', Number(e.target.value)); update('baseCraftsmanshipFee', Number(e.target.value)); }} placeholder="295" />
+                </FormField>
+                <FormField label="Stock Quantity (optional)">
+                  <input
+                    type="number"
+                    min={0}
+                    style={inputStyle}
+                    value={form.stockQuantity ?? ''}
+                    onChange={(e) => update('stockQuantity', e.target.value === '' ? null : Number(e.target.value))}
+                    placeholder="Leave blank if made to order"
+                  />
+                </FormField>
+              </>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField label="Studio Image URL (optional)">
+              <input style={inputStyle} value={form.studioImageUrl ?? ''} onChange={(e) => update('studioImageUrl', e.target.value)} placeholder="https://..." />
             </FormField>
-            <FormField label="Metal Weight (grams)">
-              <input type="number" style={inputStyle} value={form.metalWeightGrams ?? ''} onChange={(e) => update('metalWeightGrams', Number(e.target.value))} placeholder="3.5" step="0.1" />
+            <FormField label="Lifestyle Image URL (optional)">
+              <input style={inputStyle} value={form.lifestyleImageUrl ?? ''} onChange={(e) => update('lifestyleImageUrl', e.target.value)} placeholder="https://..." />
             </FormField>
           </div>
         </FormSection>
 
-        {/* Customization axes */}
-        <FormSection title="Customization Axes">
-          <CheckboxGroup
-            label="Available Metals"
-            options={METAL_OPTIONS}
-            selected={(form.availableMetals ?? []) as string[]}
-            onToggle={(v) => toggleArrayItem('availableMetals', v as MetalPurity)}
-          />
-          <CheckboxGroup
-            label="Metal Colors"
-            options={METAL_COLOR_OPTIONS}
-            selected={(form.availableMetalColors ?? []) as string[]}
-            onToggle={(v) => toggleArrayItem('availableMetalColors', v as MetalColor)}
-          />
-          <CheckboxGroup
-            label="Stone Types"
-            options={STONE_OPTIONS}
-            selected={(form.availableStones ?? []) as string[]}
-            onToggle={(v) => toggleArrayItem('availableStones', v as StoneType)}
-          />
-          <CheckboxGroup
-            label="Stone Cuts"
-            options={CUT_OPTIONS}
-            selected={(form.availableCuts ?? []) as string[]}
-            onToggle={(v) => toggleArrayItem('availableCuts', v as StoneCut)}
-          />
-          <CheckboxGroup
-            label="Setting Styles"
-            options={SETTING_OPTIONS}
-            selected={(form.availableSettings ?? []) as string[]}
-            onToggle={(v) => toggleArrayItem('availableSettings', v as SettingStyle)}
-          />
-        </FormSection>
+        {/* Jewelry-only customization axes */}
+        {isJewelryMode ? (
+          <FormSection title="Jewelry Customization Axes">
+            <CheckboxGroup
+              label="Available Metals"
+              options={METAL_OPTIONS}
+              selected={(form.availableMetals ?? []) as string[]}
+              onToggle={(v) => toggleArrayItem('availableMetals', v as MetalPurity)}
+            />
+            <CheckboxGroup
+              label="Metal Colors"
+              options={METAL_COLOR_OPTIONS}
+              selected={(form.availableMetalColors ?? []) as string[]}
+              onToggle={(v) => toggleArrayItem('availableMetalColors', v as MetalColor)}
+            />
+            <CheckboxGroup
+              label="Stone Types"
+              options={STONE_OPTIONS}
+              selected={(form.availableStones ?? []) as string[]}
+              onToggle={(v) => toggleArrayItem('availableStones', v as StoneType)}
+            />
+            <CheckboxGroup
+              label="Stone Cuts"
+              options={CUT_OPTIONS}
+              selected={(form.availableCuts ?? []) as string[]}
+              onToggle={(v) => toggleArrayItem('availableCuts', v as StoneCut)}
+            />
+            <CheckboxGroup
+              label="Setting Styles"
+              options={SETTING_OPTIONS}
+              selected={(form.availableSettings ?? []) as string[]}
+              onToggle={(v) => toggleArrayItem('availableSettings', v as SettingStyle)}
+            />
+          </FormSection>
+        ) : (
+          <FormSection title="Optional Specifications">
+            <div className="space-y-2">
+              {specRows.map((row, idx) => (
+                <div key={idx} className="grid grid-cols-[1fr_1fr_32px] gap-2 items-center">
+                  <input
+                    style={inputStyle}
+                    value={row.key}
+                    onChange={(e) =>
+                      setSpecRows((rows) => rows.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
+                    }
+                    placeholder="Label (e.g. Material)"
+                  />
+                  <input
+                    style={inputStyle}
+                    value={row.value}
+                    onChange={(e) =>
+                      setSpecRows((rows) => rows.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                    }
+                    placeholder="Value (e.g. Italian Calfskin)"
+                  />
+                  <ActionIconBtn
+                    icon={<X size={12} />}
+                    title="Remove"
+                    onClick={() => setSpecRows((rows) => rows.filter((_, i) => i !== idx))}
+                    danger
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSpecRows((rows) => [...rows, { key: '', value: '' }])}
+                style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem' }}
+              >
+                <Plus size={11} /> Add Specification Field
+              </button>
+            </div>
+          </FormSection>
+        )}
 
-        {/* Tags */}
-        <FormSection title="Metadata">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        {/* Tags & Badges */}
+        <FormSection title="Metadata & Badges">
+          <FormField label="Tags (comma-separated)">
+            <input
+              style={inputStyle}
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+              placeholder="e.g. gift, limited-edition, heritage"
+            />
+          </FormField>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <input type="checkbox" checked={!!form.isNew} onChange={(e) => update('isNew', e.target.checked)} style={{ accentColor: ADMIN_CHAMPAGNE }} />
               <span style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>Mark as New</span>
@@ -791,19 +1605,23 @@ function ProductFormDrawer({
               <input type="checkbox" checked={!!form.isBestseller} onChange={(e) => update('isBestseller', e.target.checked)} style={{ accentColor: ADMIN_CHAMPAGNE }} />
               <span style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>Bestseller Badge</span>
             </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <input type="checkbox" checked={form.isActive !== false} onChange={(e) => update('isActive', e.target.checked)} style={{ accentColor: ADMIN_CHAMPAGNE }} />
+              <span style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>Active / Published</span>
+            </label>
           </div>
         </FormSection>
 
         {/* SKU Preview */}
         <div style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, padding: '12px 16px', borderRadius: 2 }}>
-          <div style={{ ...labelStyle, marginBottom: 8 }}>Live SKU Preview</div>
+          <div style={{ ...labelStyle, marginBottom: 8 }}>SKU / Reference Preview</div>
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: ADMIN_CHAMPAGNE, letterSpacing: '0.1em' }}>{skuPreview}</div>
         </div>
 
         {/* Actions */}
         <div style={{ display: 'flex', gap: 12, paddingTop: 8, borderTop: `1px solid ${ADMIN_BORDER}` }}>
-          <button style={btnPrimaryStyle} onClick={handleSave}>
-            <Save size={13} /> {product ? 'Save Changes' : 'Create Product'}
+          <button style={btnPrimaryStyle} disabled={saving} onClick={handleSave}>
+            <Save size={13} /> {saving ? 'Saving...' : product ? 'Save Changes' : 'Create Product'}
           </button>
           <button style={btnSecondaryStyle} onClick={onClose}>Cancel</button>
         </div>
@@ -813,7 +1631,7 @@ function ProductFormDrawer({
 }
 
 // ─────────────────────────────────────────────────────────────
-// Module 3: Pricing Matrix Manager
+// Module 4: Pricing Matrix Manager
 // ─────────────────────────────────────────────────────────────
 function PricingMatrixManager() {
   const { pricingRates, adminUpdatePricingRates } = useJewelryStore();
@@ -854,7 +1672,7 @@ function PricingMatrixManager() {
         </button>
       </PageHeader>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Metal Rates */}
         <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
           <SectionTitle icon={<Gem size={14} />}>Metal Rates ($ per gram)</SectionTitle>
@@ -962,7 +1780,7 @@ function PricingMatrixManager() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Module 4: Order Pipeline Manager
+// Module 5: Order Pipeline Manager
 // ─────────────────────────────────────────────────────────────
 function OrderPipelineManager() {
   const {
@@ -1017,7 +1835,7 @@ function OrderPipelineManager() {
     <div>
       <PageHeader title="Order Pipeline" subtitle="Manage 8-stage bespoke manufacturing and vault certificate issuance" />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 24 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
         {/* Order list */}
         <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
@@ -1052,7 +1870,7 @@ function OrderPipelineManager() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {/* Header */}
             <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div className="flex flex-wrap justify-between items-start gap-3">
                 <div>
                   <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC', marginBottom: 4 }}>{order.orderNumber}</div>
                   <div style={{ fontSize: '0.65rem', color: ADMIN_STONE }}>
@@ -1188,7 +2006,7 @@ function OrderPipelineManager() {
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
                 <FormField label="3D CAD Render Image URL">
-                  <input style={inputStyle} value={cadUrl} onChange={(e) => setCadUrl(e.target.value)} placeholder="https://renders.heirest.com/..." />
+                  <input style={inputStyle} value={cadUrl} onChange={(e) => setCadUrl(e.target.value)} placeholder="https://renders.heliora.com/..." />
                 </FormField>
                 <FormField label="Jeweller's Note (shown to customer)">
                   <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={jewellersNote} onChange={(e) => setJewellersNote(e.target.value)} placeholder="Stone is perfectly centred, orientation is East-West per your request..." />
@@ -1203,7 +2021,7 @@ function OrderPipelineManager() {
             <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
               <SectionTitle icon={<Award size={14} />}>Digital Vault Certificate</SectionTitle>
               <p style={{ fontSize: '0.65rem', color: ADMIN_STONE, marginTop: 8, marginBottom: 16, lineHeight: 1.6 }}>
-                Issues an IGI-graded Digital Vault Certificate to the customer's My Vault upon manufacturing completion. Includes stone grading specs, insurance valuation, and Heirest authentication number.
+                Issues an IGI-graded Digital Vault Certificate to the customer's My Vault upon manufacturing completion. Includes stone grading specs, insurance valuation, and Heliora authentication number.
               </p>
               {certIssued.has(order.id) ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: ADMIN_SUCCESS, fontSize: '0.72rem' }}>
@@ -1225,7 +2043,7 @@ function OrderPipelineManager() {
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, color: ADMIN_STONE, fontSize: '0.72rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, color: ADMIN_STONE, fontSize: '0.72rem', padding: 40 }}>
             Select an order to manage
           </div>
         )}
@@ -1235,7 +2053,7 @@ function OrderPipelineManager() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Module 5: Storefront CMS Manager
+// Module 6: Storefront CMS Manager
 // ─────────────────────────────────────────────────────────────
 function StorefrontCmsManager() {
   const { cmsSettings, adminUpdateCmsSettings, communityDesigns, adminApproveCommunityDesign, adminFeatureCommunityDesign, adminRemoveCommunityDesign } = useJewelryStore();
@@ -1287,7 +2105,6 @@ function StorefrontCmsManager() {
                 onChange={(e) => setDraft((d) => ({ ...d, sizingKitPrice: Number(e.target.value) }))}
               />
             </FormField>
-            {/* Live preview */}
             <div style={{ backgroundColor: '#141413', border: `1px solid ${ADMIN_BORDER}`, padding: '8px 16px', textAlign: 'center', fontSize: '0.65rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#F3F1EC', fontFamily: 'var(--font-mono)' }}>
               Preview: {draft.announcementBarText}
             </div>
@@ -1303,7 +2120,7 @@ function StorefrontCmsManager() {
                 style={inputStyle}
                 value={draft.heroHeadline}
                 onChange={(e) => setDraft((d) => ({ ...d, heroHeadline: e.target.value }))}
-                placeholder="Author Your\nHeirloom."
+                placeholder="Helioraelan"
               />
             </FormField>
             <FormField label="Hero Subheadline">
@@ -1312,7 +2129,7 @@ function StorefrontCmsManager() {
                 style={{ ...inputStyle, resize: 'vertical' }}
                 value={draft.heroSubheadline}
                 onChange={(e) => setDraft((d) => ({ ...d, heroSubheadline: e.target.value }))}
-                placeholder="Bespoke fine jewellery, configured by you..."
+                placeholder="Made with Art, Worn with Grace."
               />
             </FormField>
             <FormField label="Hero Image / Video URL">
@@ -1320,13 +2137,12 @@ function StorefrontCmsManager() {
                 style={inputStyle}
                 value={draft.heroMediaUrl}
                 onChange={(e) => setDraft((d) => ({ ...d, heroMediaUrl: e.target.value }))}
-                placeholder="https://cdn.heirest.com/hero-2026.mp4"
+                placeholder="https://cdn.heliora.com/hero-2026.mp4"
               />
             </FormField>
-            {/* Preview */}
             <div style={{ backgroundColor: '#0D0C0B', border: `1px solid ${ADMIN_BORDER}`, padding: '32px 24px', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
               <div style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: '#F3F1EC', fontWeight: 300, lineHeight: 1.1, whiteSpace: 'pre-line' }}>
-                {draft.heroHeadline || 'Author Your\nHeirloom.'}
+                {draft.heroHeadline || 'Helioraelan'}
               </div>
               <div style={{ fontSize: '0.78rem', color: ADMIN_STONE, maxWidth: 400, lineHeight: 1.6 }}>
                 {draft.heroSubheadline}
@@ -1345,11 +2161,8 @@ function StorefrontCmsManager() {
             {communityDesigns.map((design) => (
               <div
                 key={design.id}
+                className="flex flex-wrap items-center gap-4 p-3"
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 16,
-                  padding: '12px 16px',
                   backgroundColor: ADMIN_PANEL,
                   border: `1px solid ${ADMIN_BORDER}`,
                   borderRadius: 2,
@@ -1369,7 +2182,7 @@ function StorefrontCmsManager() {
                 >
                   <Gem size={14} style={{ color: '#fff' }} />
                 </div>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 180 }}>
                   <div style={{ fontSize: '0.72rem', color: '#F3F1EC', marginBottom: 2 }}>{design.authorHandle}</div>
                   <div style={{ fontSize: '0.58rem', color: ADMIN_STONE, fontFamily: 'var(--font-mono)' }}>{design.sku}</div>
                   <div style={{ fontSize: '0.6rem', color: ADMIN_STONE, marginTop: 2 }}>{design.description}</div>
@@ -1396,13 +2209,13 @@ function StorefrontCmsManager() {
 // ─────────────────────────────────────────────────────────────
 function PageHeader({ title, subtitle, children }: { title: string; subtitle: string; children?: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28, borderBottom: `1px solid ${ADMIN_BORDER}`, paddingBottom: 20 }}>
+    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4 mb-7 pb-5 border-b" style={{ borderColor: ADMIN_BORDER }}>
       <div>
         <div style={{ fontSize: '0.6rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: ADMIN_STONE, marginBottom: 4 }}>Admin Console</div>
         <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.2rem', color: '#F3F1EC', fontWeight: 300, margin: 0 }}>{title}</h1>
         <p style={{ fontSize: '0.68rem', color: ADMIN_STONE, marginTop: 4 }}>{subtitle}</p>
       </div>
-      {children && <div style={{ display: 'flex', gap: 10 }}>{children}</div>}
+      {children && <div className="flex flex-wrap gap-2.5">{children}</div>}
     </div>
   );
 }

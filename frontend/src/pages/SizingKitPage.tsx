@@ -17,7 +17,7 @@ const HOW_IT_WORKS = [
   {
     step: '01',
     title: 'Order Your Kit',
-    description: 'Add the Heirest Ring Sizing Kit to your bag for $19. It ships within 1 business day, free within Australia.',
+    description: 'Add the Heliora Ring Sizing Kit to your bag for $19. It ships within 1 business day, free within Australia.',
   },
   {
     step: '02',
@@ -60,7 +60,7 @@ export default function SizingKitPage() {
         <div className="max-w-screen-xl mx-auto grid md:grid-cols-2 gap-12 items-center">
           <div>
             <p className="section-label mb-4" style={{ color: 'var(--color-champagne)' }}>
-              The Heirest Sizing Kit
+              The Heliora Sizing Kit
             </p>
             <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '4rem', color: 'var(--color-alabaster)', fontWeight: 300, lineHeight: 1.1 }}>
               Find your<br />
@@ -177,7 +177,7 @@ export default function SizingKitPage() {
           >
             <p className="section-label mb-4" style={{ color: 'var(--color-champagne)' }}>The $19 Promise</p>
             <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', color: 'var(--color-espresso)', fontWeight: 300, lineHeight: 1.3 }}>
-              "Every Heirest sizing kit is fully redeemable. The $19 is yours to keep as credit."
+              "Every Heliora sizing kit is fully redeemable. The $19 is yours to keep as credit."
             </p>
             <p className="mt-4 text-sm" style={{ color: 'var(--color-stone)' }}>
               Your $19 is automatically stored as a credit against your account. It applies to any ring

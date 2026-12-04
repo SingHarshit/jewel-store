@@ -224,12 +224,12 @@ export default function AuthDrawer() {
       handleSuccess(res.user, res.token);
     } catch { /* silent */ }
   };
-  const handleDemo = () => {
-    const res = authApi.loginAsDemo();
+  const handleDemo = async () => {
+    const res = await authApi.loginAsDemo();
     handleSuccess(res.user, res.token);
   };
-  const handleAdminDemo = () => {
-    const res = authApi.loginAsAdmin();
+  const handleAdminDemo = async () => {
+    const res = await authApi.loginAsAdmin();
     handleSuccess(res.user, res.token);
   };
 
@@ -325,7 +325,7 @@ export default function AuthDrawer() {
                 className="text-[0.6rem] tracking-[0.2em] uppercase"
                 style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}
               >
-                Heirest Atelier
+                Heliora Atelier
               </div>
               <button
                 onClick={closeAuthModal}
@@ -378,7 +378,7 @@ export default function AuthDrawer() {
               style={{ borderColor: 'var(--color-hairline)' }}
             >
               <p className="text-[0.6rem] tracking-wide" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-mono)' }}>
-                By continuing you agree to Heirest's{' '}
+                By continuing you agree to Heliora's{' '}
                 <span className="underline cursor-pointer opacity-80">Terms</span> and{' '}
                 <span className="underline cursor-pointer opacity-80">Privacy Policy</span>.
               </p>
@@ -510,7 +510,7 @@ function LoginView({
       </div>
 
       <p className="mt-7 text-center text-[0.65rem] font-mono" style={{ color: 'var(--color-stone)' }}>
-        New to Heirest?{' '}
+        New to Heliora?{' '}
         <button onClick={switchToRegister} className="underline hover:opacity-70" style={{ color: 'var(--color-espresso)' }}>
           Create your archive
         </button>

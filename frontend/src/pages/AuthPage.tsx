@@ -109,10 +109,10 @@ function EditorialPanel() {
       {/* Logo */}
       <Link to="/" className="relative z-10" style={{ fontFamily: 'var(--font-serif)' }}>
         <span className="text-3xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-alabaster)' }}>
-          Heirest
+          Heliora
         </span>
-        <span className="block text-[0.55rem] tracking-[0.2em] uppercase mt-0.5" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)' }}>
-          Fine Jewellery
+        <span className="block text-[0.55rem] tracking-[0.16em] uppercase mt-0.5" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)' }}>
+          Made with Art, Worn with Grace.
         </span>
       </Link>
 
@@ -127,7 +127,7 @@ function EditorialPanel() {
             Fine jewellery has long been shaped by convention, placing the decision in everyone's hands but yours.
           </blockquote>
           <p className="mt-4 text-[0.62rem] tracking-widest uppercase" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)' }}>
-            — The Heirest Manifesto
+            — The Heliora Manifesto
           </p>
         </div>
 
@@ -184,7 +184,7 @@ function EditorialPanel() {
 
       {/* Bottom */}
       <p className="relative z-10 text-[0.58rem] tracking-widest uppercase font-mono" style={{ color: 'rgba(255,255,255,0.25)' }}>
-        © {new Date().getFullYear()} Heirest Fine Jewellery
+        © {new Date().getFullYear()} Heliora Fine Jewellery
       </p>
     </div>
   );
@@ -314,7 +314,7 @@ export default function AuthPage() {
     }
   };
   const handleApple  = async () => { try { const r = await authApi.loginWithApple();  handleSuccess(r.user, r.token); } catch {} };
-  const handleDemo   = () => { const r = authApi.loginAsDemo(); handleSuccess(r.user, r.token); };
+  const handleDemo   = async () => { const r = await authApi.loginAsDemo(); handleSuccess(r.user, r.token); };
 
   const previewHandle = regHandle
     ? `@${regHandle.replace(/^@/, '')}`
@@ -331,7 +331,7 @@ export default function AuthPage() {
 
           {/* Mobile logo */}
           <Link to="/" className="lg:hidden block mb-10" style={{ fontFamily: 'var(--font-serif)' }}>
-            <span className="text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>Heirest</span>
+            <span className="text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>Heliora</span>
           </Link>
 
           {/* Tabs (login / register) */}
@@ -362,7 +362,7 @@ export default function AuthPage() {
                       Welcome Back<br />to Your Atelier
                     </h1>
                     <p className="mt-2 mb-7 text-sm" style={{ color: 'var(--color-stone)' }}>
-                      Sign in to your Heirest archive.
+                      Sign in to your Heliora archive.
                     </p>
 
                     {/* Demo */}
@@ -567,7 +567,7 @@ export default function AuthPage() {
 
           {/* Privacy note */}
           <p className="mt-8 text-[0.6rem] tracking-wide text-center" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-mono)' }}>
-            By continuing you agree to Heirest's{' '}
+            By continuing you agree to Heliora's{' '}
             <span className="underline cursor-pointer">Terms</span> &{' '}
             <span className="underline cursor-pointer">Privacy Policy</span>.
           </p>

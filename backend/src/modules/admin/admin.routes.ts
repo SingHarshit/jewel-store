@@ -1,21 +1,36 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/rbac.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
+import { adminCategoriesController } from './admin.categories.controller.js';
 import { adminCmsController } from './admin.cms.controller.js';
 import { adminOrdersController } from './admin.orders.controller.js';
 import { adminPricingController } from './admin.pricing.controller.js';
 import { adminProductsController } from './admin.products.controller.js';
+import {
+  createCategorySchema,
+  updateCategorySchema,
+  createProductSchema,
+  updateProductSchema
+} from './admin.schema.js';
 
 export const adminRoutes = Router();
 
 // Protect entire admin tree with Bearer JWT + 'admin' role
 adminRoutes.use(authenticate, requireRole('admin'));
 
+// Categories CRUD
+adminRoutes.get('/categories', adminCategoriesController.getAll);
+adminRoutes.post('/categories', validate(createCategorySchema), adminCategoriesController.create);
+adminRoutes.put('/categories/:id', validate(updateCategorySchema), adminCategoriesController.update);
+adminRoutes.patch('/categories/:id', validate(updateCategorySchema), adminCategoriesController.update);
+adminRoutes.delete('/categories/:id', adminCategoriesController.delete);
+
 // Products CRUD
 adminRoutes.get('/products', adminProductsController.getAll);
-adminRoutes.post('/products', adminProductsController.create);
-adminRoutes.put('/products/:id', adminProductsController.update);
-adminRoutes.patch('/products/:id', adminProductsController.update);
+adminRoutes.post('/products', validate(createProductSchema), adminProductsController.create);
+adminRoutes.put('/products/:id', validate(updateProductSchema), adminProductsController.update);
+adminRoutes.patch('/products/:id', validate(updateProductSchema), adminProductsController.update);
 adminRoutes.delete('/products/:id', adminProductsController.delete);
 
 // Pricing Matrix

@@ -124,7 +124,7 @@ export default function CheckoutModal() {
           key: razorpayKeyId,
           amount: amountInCents,
           currency: currency === 'AUD' ? 'AUD' : 'USD',
-          name: 'HEIREST ATELIER',
+          name: 'HELIORA ATELIER',
           description: `Order ${checkoutRes.orderNumber} - Bespoke Commission`,
           order_id: razorpayOrderId,
           prefill: {
@@ -222,7 +222,7 @@ export default function CheckoutModal() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[0.6rem] tracking-[0.2em] font-mono text-[#C5A880] uppercase">
-                  HEIREST ATELIER &bull; SECURE CHECKOUT
+                  HELIORA ATELIER &bull; SECURE CHECKOUT
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-light font-serif mt-0.5 text-[#F3F1EC]">
@@ -360,7 +360,7 @@ export default function CheckoutModal() {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           className="input-underline"
-                          placeholder="client@heirest.co"
+                          placeholder="client@heliora.co"
                         />
                       </div>
                       <div>
@@ -504,10 +504,10 @@ export default function CheckoutModal() {
                         <div key={item.id} className="flex justify-between items-center text-xs pb-2 border-b border-[#F0ECE1]">
                           <div className="min-w-0 pr-2">
                             <p className="font-serif font-light text-sm text-[#141413] truncate">
-                              {item.sku}
+                              {item.productName || item.sku}
                             </p>
                             <p className="text-[0.7rem] text-stone-500 font-mono">
-                              Qty: {item.quantity} &bull; {item.config.caratWeight ? `${item.config.caratWeight}ct` : 'Piece'}
+                              Qty: {item.quantity} &bull; {item.isConfigurable !== false && item.config?.caratWeight ? `${item.config.caratWeight}ct` : item.sku}
                             </p>
                           </div>
                           <span className="font-mono text-stone-800 flex-shrink-0">
