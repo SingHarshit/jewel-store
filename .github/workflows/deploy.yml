@@ -2,7 +2,7 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main ]
+    branches: [ front_ravi ]
   workflow_dispatch:
 
 permissions:
@@ -152,9 +152,10 @@ jobs:
             APP_DIR="${{ vars.APP_DIR || '/home/ubuntu/heirest' }}"
             cd "$APP_DIR"
 
-            # Sync code cleanly by discarding any local merge conflict on EC2
-            git fetch origin main
-            git reset --hard origin/main
+            # Sync code cleanly on front_ravi by discarding any local merge conflict on EC2
+            git fetch origin front_ravi
+            git checkout -B front_ravi origin/front_ravi
+            git reset --hard origin/front_ravi
             chmod +x deploy.sh
 
             # Export explicit ECR image and AWS parameters
