@@ -4,6 +4,8 @@ import { ArrowRight, ChevronRight, Heart } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { COMMUNITY_DESIGNS, PRESS_QUOTES } from '../data/mockCatalog';
 import { formatPrice } from '../utils/pricingEngine';
+import { getPrimaryProductImage } from '../utils/productImages';
+import ProductImage from '../components/common/ProductImage';
 import { useJewelryStore } from '../store/useJewelryStore';
 
 // ─── Standards tabs ───────────────────────────────────────────
@@ -280,18 +282,17 @@ export default function HomePage() {
                     className="aspect-square flex items-center justify-center overflow-hidden"
                     style={{ backgroundColor: product.imagePlaceholderColor + '18' }}
                   >
-                    {product.studioImageUrl ? (
-                      <img
-                        src={product.studioImageUrl}
-                        alt={product.name}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div
-                        className="w-24 h-24 rounded-full transition-transform group-hover:scale-110"
-                        style={{ backgroundColor: product.imagePlaceholderColor + '60' }}
-                      />
-                    )}
+                    <ProductImage
+                      src={getPrimaryProductImage(product)}
+                      alt={product.name}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      fallback={
+                        <div
+                          className="w-24 h-24 rounded-full transition-transform group-hover:scale-110"
+                          style={{ backgroundColor: product.imagePlaceholderColor + '60' }}
+                        />
+                      }
+                    />
                   </div>
                   <div className="p-4">
                     {product.isBestseller && (

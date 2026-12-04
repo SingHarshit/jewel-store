@@ -49,6 +49,37 @@ export function serializeCategory(
   };
 }
 
+export interface ProductOption {
+  id: string;
+  name: string;
+  type: 'dropdown' | 'pills' | 'text';
+  choices?: string[];
+  required: boolean;
+  placeholder?: string;
+}
+
+export function normalizeCustomOptions(raw: unknown): ProductOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, any> => Boolean(item && typeof item === 'object'))
+    .map((item, index) => {
+      const type: ProductOption['type'] =
+        item.type === 'text' ? 'text' : item.type === 'pills' ? 'pills' : 'dropdown';
+      const choices = Array.isArray(item.choices)
+        ? item.choices.map((c) => String(c).trim()).filter(Boolean)
+        : [];
+      return {
+        id: String(item.id || `opt-${index + 1}`),
+        name: String(item.name || '').trim(),
+        type,
+        choices: type === 'text' ? [] : choices,
+        required: Boolean(item.required),
+        placeholder: item.placeholder ? String(item.placeholder).trim() : undefined
+      };
+    })
+    .filter((opt) => opt.name.length > 0);
+}
+
 export function serializeProduct(
   product: BaseProduct & { categoryRef?: Category | null }
 ) {
@@ -63,6 +94,7 @@ export function serializeProduct(
     baseCraftsmanshipFee: Number(product.baseCraftsmanshipFee),
     metalWeightGrams: Number(product.metalWeightGrams),
     availableCaratWeights: (product.availableCaratWeights ?? []).map((w) => Number(w)),
+    customOptions: normalizeCustomOptions(product.customOptions),
     categoryRef: product.categoryRef ? serializeCategory(product.categoryRef) : null
   };
 }

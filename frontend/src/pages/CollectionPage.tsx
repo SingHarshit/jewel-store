@@ -4,6 +4,8 @@ import { SlidersHorizontal, X, Search } from 'lucide-react';
 import { formatPrice } from '../utils/pricingEngine';
 import { useJewelryStore } from '../store/useJewelryStore';
 import { METAL_COLOR_LABELS } from '../utils/skuEngine';
+import { getPrimaryProductImage } from '../utils/productImages';
+import ProductImage from '../components/common/ProductImage';
 import type { JewelryProduct, MetalColor, StoneCut, SettingStyle } from '../types/jewelry';
 
 // ─── Filter definitions ──────────────────────────────────────
@@ -491,18 +493,17 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
         </div>
 
         {/* Product visual */}
-        {product.studioImageUrl ? (
-          <img
-            src={product.studioImageUrl}
-            alt={product.name}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div
-            className="w-24 h-24 rounded-full transition-transform duration-500 group-hover:scale-110"
-            style={{ backgroundColor: product.imagePlaceholderColor + '55' }}
-          />
-        )}
+        <ProductImage
+          src={getPrimaryProductImage(product)}
+          alt={product.name}
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          fallback={
+            <div
+              className="w-24 h-24 rounded-full transition-transform duration-500 group-hover:scale-110"
+              style={{ backgroundColor: product.imagePlaceholderColor + '55' }}
+            />
+          }
+        />
 
         {/* Customize / View overlay on hover */}
         <div

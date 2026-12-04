@@ -500,21 +500,36 @@ export default function CheckoutModal() {
 
                     {/* Cart Items List */}
                     <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
-                      {cart.map((item) => (
-                        <div key={item.id} className="flex justify-between items-center text-xs pb-2 border-b border-[#F0ECE1]">
-                          <div className="min-w-0 pr-2">
-                            <p className="font-serif font-light text-sm text-[#141413] truncate">
-                              {item.productName || item.sku}
-                            </p>
-                            <p className="text-[0.7rem] text-stone-500 font-mono">
-                              Qty: {item.quantity} &bull; {item.isConfigurable !== false && item.config?.caratWeight ? `${item.config.caratWeight}ct` : item.sku}
-                            </p>
+                      {cart.map((item) => {
+                        const selectedEntries = item.selectedOptions
+                          ? Object.entries(item.selectedOptions).filter(([, v]) => String(v ?? '').trim() !== '')
+                          : [];
+                        return (
+                          <div key={item.id} className="flex justify-between items-start text-xs pb-2 border-b border-[#F0ECE1]">
+                            <div className="min-w-0 pr-2">
+                              <p className="font-serif font-light text-sm text-[#141413] truncate">
+                                {item.productName || item.sku}
+                              </p>
+                              <p className="text-[0.7rem] text-stone-500 font-mono">
+                                Qty: {item.quantity} &bull; {item.isConfigurable !== false && item.config?.caratWeight ? `${item.config.caratWeight}ct` : item.sku}
+                              </p>
+                              {selectedEntries.length > 0 && (
+                                <p className="text-[0.68rem] text-stone-600 mt-0.5">
+                                  {selectedEntries.map(([k, v]) => `${k}: ${v}`).join(' · ')}
+                                </p>
+                              )}
+                              {item.engraving && (
+                                <p className="text-[0.68rem] text-stone-500 italic mt-0.5">
+                                  {item.isConfigurable === false ? 'Note' : 'Engraving'}: "{item.engraving}"
+                                </p>
+                              )}
+                            </div>
+                            <span className="font-mono text-stone-800 flex-shrink-0">
+                              {formatPrice(item.priceUSD * item.quantity, currency)}
+                            </span>
                           </div>
-                          <span className="font-mono text-stone-800 flex-shrink-0">
-                            {formatPrice(item.priceUSD * item.quantity, currency)}
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {/* Sizing Kit Voucher Field */}

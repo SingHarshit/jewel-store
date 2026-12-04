@@ -1,9 +1,10 @@
-import { OrderStage } from '@prisma/client';
+import { OrderStage, Prisma } from '@prisma/client';
 import { pricingCache } from '../../config/cache.js';
 import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
 import {
   generateCategoryCode,
+  normalizeCustomOptions,
   serializeCategory,
   serializeProduct,
   slugify
@@ -355,6 +356,9 @@ export const adminService = {
             ? Number(data.stockQuantity)
             : null,
         specifications: data.specifications ?? undefined,
+        customOptions: (data.customOptions !== undefined
+          ? normalizeCustomOptions(data.customOptions)
+          : []) as unknown as Prisma.InputJsonValue,
         imagePlaceholderColor: data.imagePlaceholderColor ?? '#C5A880',
         studioImageUrl: data.studioImageUrl?.trim() || null,
         lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null,
@@ -428,6 +432,9 @@ export const adminService = {
         ...(data.sku !== undefined ? { sku: data.sku?.trim() || null } : {}),
         ...(data.stockQuantity !== undefined ? { stockQuantity: data.stockQuantity } : {}),
         ...(data.specifications !== undefined ? { specifications: data.specifications } : {}),
+        ...(data.customOptions !== undefined
+          ? { customOptions: normalizeCustomOptions(data.customOptions) as unknown as Prisma.InputJsonValue }
+          : {}),
         ...(data.imagePlaceholderColor !== undefined ? { imagePlaceholderColor: data.imagePlaceholderColor } : {}),
         ...(data.studioImageUrl !== undefined ? { studioImageUrl: data.studioImageUrl?.trim() || null } : {}),
         ...(data.lifestyleImageUrl !== undefined ? { lifestyleImageUrl: data.lifestyleImageUrl?.trim() || null } : {}),

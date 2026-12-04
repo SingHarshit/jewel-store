@@ -111,6 +111,7 @@ model BaseProduct {
   sku                   String?
   stockQuantity         Int?
   specifications        Json?
+  customOptions         Json?
   imagePlaceholderColor String        @default("#EAEAEA")
   studioImageUrl        String?
   lifestyleImageUrl     String?

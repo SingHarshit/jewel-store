@@ -543,7 +543,9 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       expect(dupSlugRes.status).toBe(409);
     });
 
-    it('POST /admin/products creates a non-jewelry product without jewelry-only fields', async () => {
+    it('POST /admin/products creates a non-jewelry product with customOptions and Cloudinary URLs', async () => {
+      const cloudinaryStudio = 'https://res.cloudinary.com/demo/image/upload/v1700000000/tote-studio.jpg';
+      const cloudinaryLifestyle = 'https://res.cloudinary.com/demo/image/upload/v1700000000/tote-lifestyle.jpg';
       const res = await request(app)
         .post('/api/v1/admin/products')
         .set('Authorization', `Bearer ${adminToken}`)
@@ -553,7 +555,26 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
           shortDescription: 'A standard non-jewelry product for E2E verification.',
           price: 295,
           isConfigurable: false,
-          specifications: { Material: 'Full-grain leather' }
+          studioImageUrl: cloudinaryStudio,
+          lifestyleImageUrl: cloudinaryLifestyle,
+          specifications: { Material: 'Full-grain leather' },
+          customOptions: [
+            {
+              id: 'opt-color',
+              name: 'Color',
+              type: 'dropdown',
+              choices: ['Espresso', 'Ivory'],
+              required: true
+            },
+            {
+              id: 'opt-monogram',
+              name: 'Monogram',
+              type: 'text',
+              choices: [],
+              required: false,
+              placeholder: 'Optional initials'
+            }
+          ]
         });
 
       expect(res.status).toBe(201);
@@ -561,13 +582,65 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       expect(res.body.isConfigurable).toBe(false);
       expect(Number(res.body.price)).toBe(295);
       expect(res.body.availableMetals).toEqual([]);
+      expect(res.body.studioImageUrl).toBe(cloudinaryStudio);
+      expect(res.body.lifestyleImageUrl).toBe(cloudinaryLifestyle);
+      expect(Array.isArray(res.body.customOptions)).toBe(true);
+      expect(res.body.customOptions).toHaveLength(2);
+      expect(res.body.customOptions[0].name).toBe('Color');
       customProductId = res.body.id;
     });
 
-    it('GET /catalog?category=<slug> returns products in that category', async () => {
+    it('GET /catalog?category=<slug> returns products with customOptions and Cloudinary URLs', async () => {
       const res = await request(app).get(`/api/v1/catalog?category=${customCategorySlug}`);
       expect(res.status).toBe(200);
-      expect(res.body.some((p: any) => p.id === customProductId)).toBe(true);
+      const found = res.body.find((p: any) => p.id === customProductId);
+      expect(found).toBeDefined();
+      expect(found.studioImageUrl).toContain('res.cloudinary.com');
+      expect(found.customOptions).toHaveLength(2);
+    });
+
+    it('POST /orders/checkout validates required customOptions and preserves selectedOptions on order items', async () => {
+      const missingRes = await request(app)
+        .post('/api/v1/orders/checkout')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({
+          items: [
+            {
+              id: 'ci-custom-missing',
+              productId: customProductId,
+              sku: 'STD-TOTE',
+              priceUSD: 295,
+              quantity: 1
+            }
+          ],
+          shippingAddress: { fullName: 'India Moxley' }
+        });
+      expect(missingRes.status).toBe(400);
+
+      const okRes = await request(app)
+        .post('/api/v1/orders/checkout')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({
+          items: [
+            {
+              id: 'ci-custom-ok',
+              productId: customProductId,
+              sku: 'STD-TOTE',
+              priceUSD: 295,
+              quantity: 1,
+              selectedOptions: {
+                Color: 'Espresso',
+                Monogram: 'I.M.'
+              }
+            }
+          ],
+          shippingAddress: { fullName: 'India Moxley' }
+        });
+      expect(okRes.status).toBe(201);
+      expect(okRes.body.items[0].selectedOptions).toEqual({
+        Color: 'Espresso',
+        Monogram: 'I.M.'
+      });
     });
 
     it('DELETE /admin/categories/:id blocks deletion while products exist, then deletes after cleanup', async () => {

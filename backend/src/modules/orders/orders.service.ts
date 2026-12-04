@@ -3,6 +3,7 @@ import { prisma } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { paymentService } from './payment.service.js';
+import { normalizeCustomOptions } from '../catalog/category.utils.js';
 
 export function build8StageTimeline(
   currentStage: OrderStage,
@@ -139,11 +140,67 @@ export const ordersService = {
       throw new ApiError(400, 'Cart cannot be empty for checkout');
     }
 
+    // Validate required customOptions & normalize selectedOptions for any catalog product
+    const productIds = Array.from(
+      new Set(
+        payload.items
+          .map((item) => item.productId)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== 'sizing-kit')
+      )
+    );
+    const catalogProducts =
+      productIds.length > 0
+        ? await prisma.baseProduct.findMany({
+            where: {
+              OR: [{ id: { in: productIds } }, { slug: { in: productIds } }]
+            },
+            select: { id: true, slug: true, name: true, customOptions: true }
+          })
+        : [];
+
+    const normalizedItems = payload.items.map((item) => {
+      const matched = catalogProducts.find(
+        (p) => p.id === item.productId || p.slug === item.productId
+      );
+      const rawSelected =
+        item.selectedOptions && typeof item.selectedOptions === 'object'
+          ? item.selectedOptions
+          : item.config?.selectedOptions && typeof item.config.selectedOptions === 'object'
+            ? item.config.selectedOptions
+            : undefined;
+
+      const selectedOptions: Record<string, string> = {};
+      if (rawSelected) {
+        for (const [k, v] of Object.entries(rawSelected)) {
+          const key = String(k).trim();
+          const val = v !== undefined && v !== null ? String(v).trim() : '';
+          if (key && val) selectedOptions[key] = val;
+        }
+      }
+
+      if (matched) {
+        const options = normalizeCustomOptions(matched.customOptions);
+        for (const opt of options) {
+          if (opt.required && !selectedOptions[opt.name]) {
+            throw new ApiError(
+              400,
+              `Please provide required option "${opt.name}" for ${matched.name}`
+            );
+          }
+        }
+      }
+
+      return {
+        ...item,
+        ...(Object.keys(selectedOptions).length > 0 ? { selectedOptions } : {})
+      };
+    });
+
     return await prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId } });
       if (!user) throw new ApiError(404, 'User not found');
 
-      let subtotal = payload.items.reduce((sum, item) => {
+      let subtotal = normalizedItems.reduce((sum, item) => {
         const itemPrice = Number(item.priceUSD || item.totalPrice || 2500);
         const qty = Number(item.quantity || 1);
         return sum + itemPrice * qty;
@@ -172,7 +229,7 @@ export const ordersService = {
         data: {
           orderNumber,
           userId,
-          items: payload.items,
+          items: normalizedItems,
           totalAmount,
           currency: payload.currency || 'USD',
           orderStatus: OrderStatus.PENDING_PAYMENT,
@@ -223,6 +280,7 @@ export const ordersService = {
       return {
         id: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,
+        items: updatedOrder.items,
         totalUSD: Number(updatedOrder.totalAmount),
         totalAmount: Number(updatedOrder.totalAmount),
         amountInCents: Math.round(Number(updatedOrder.totalAmount) * 100),

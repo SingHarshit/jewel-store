@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ShoppingBag, Bookmark, Info, X, Check, Plus, Minus, PackageCheck } from 'lucide-react';
+import { ShoppingBag, Bookmark, Info, X, Check, Plus, Minus, PackageCheck, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import JewelryViewport from '../components/configurator/JewelryViewport';
+import ProductImage from '../components/common/ProductImage';
+import { getProductGalleryImages } from '../utils/productImages';
 import { productsApi } from '../services/api';
 import {
   decodeSkuToConfig,
@@ -24,6 +26,7 @@ import { calculatePriceUSDWithRates, useJewelryStore } from '../store/useJewelry
 import type {
   JewelryConfig,
   JewelryProduct,
+  ProductOption,
   MetalPurity,
   MetalColor,
   StoneType,
@@ -225,18 +228,30 @@ export default function ConfiguratorPage() {
   }, [product, searchParams]);
 
   const [config, setConfig] = useState<JewelryConfig>(initConfig);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [optionErrors, setOptionErrors] = useState<Record<string, string>>({});
   const [viewMode, setViewMode] = useState<ViewMode>('front');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [configurableMediaMode, setConfigurableMediaMode] = useState<'photo' | 'live'>('live');
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [showSizingKit, setShowSizingKit] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
+  const galleryImages = useMemo(() => getProductGalleryImages(product), [product]);
+  const customOptions = useMemo(
+    () => (Array.isArray(product?.customOptions) ? product.customOptions : []),
+    [product]
+  );
+
   // Re-init when slug or sku changes
   useEffect(() => {
     setConfig(initConfig());
+    setSelectedOptions({});
+    setOptionErrors({});
     setActiveImageIdx(0);
-  }, [initConfig]);
+    setConfigurableMediaMode(galleryImages.length > 0 ? 'photo' : 'live');
+  }, [initConfig, galleryImages.length]);
 
   if (loadingProduct) {
     return (
@@ -261,9 +276,38 @@ export default function ConfiguratorPage() {
   const categoryName = productCategory?.name ?? CATEGORY_LABELS[product.category] ?? product.category;
 
   const update = (patch: Partial<JewelryConfig>) => setConfig((c) => ({ ...c, ...patch }));
+  const updateVisual = (patch: Partial<JewelryConfig>) => {
+    setConfig((c) => ({ ...c, ...patch }));
+    setConfigurableMediaMode('live');
+  };
+
+  const handleOptionChange = (optionName: string, value: string) => {
+    setSelectedOptions((prev) => ({ ...prev, [optionName]: value }));
+    if (value.trim()) {
+      setOptionErrors((prev) => {
+        if (!prev[optionName]) return prev;
+        const copy = { ...prev };
+        delete copy[optionName];
+        return copy;
+      });
+    }
+  };
 
   const handleAddToCart = () => {
-    addToCart(product.id, config);
+    if (customOptions.length > 0) {
+      const nextErrors: Record<string, string> = {};
+      for (const opt of customOptions) {
+        if (opt.required && !(selectedOptions[opt.name] ?? '').trim()) {
+          nextErrors[opt.name] = `Please ${opt.type === 'text' ? 'enter' : 'select'} ${opt.name}.`;
+        }
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setOptionErrors(nextErrors);
+        return;
+      }
+    }
+
+    addToCart(product.id, config, selectedOptions);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
   };
@@ -272,7 +316,6 @@ export default function ConfiguratorPage() {
   if (!isConfigurable) {
     const unitPriceUSD = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
     const totalPriceUSD = unitPriceUSD * (config.quantity || 1);
-    const images = [product.studioImageUrl, product.lifestyleImageUrl].filter(Boolean) as string[];
     const specEntries = product.specifications
       ? Object.entries(product.specifications).filter(([, v]) => String(v ?? '').trim() !== '')
       : [];
@@ -300,23 +343,22 @@ export default function ConfiguratorPage() {
                 borderColor: 'var(--color-hairline)',
               }}
             >
-              {images.length > 0 ? (
-                <img
-                  src={images[activeImageIdx] ?? images[0]}
-                  alt={product.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="flex flex-col items-center gap-4 p-8 text-center">
-                  <div
-                    className="w-36 h-36 rounded-full"
-                    style={{ backgroundColor: product.imagePlaceholderColor + '55' }}
-                  />
-                  <span className="section-label" style={{ color: 'var(--color-stone)' }}>
-                    {categoryName}
-                  </span>
-                </div>
-              )}
+              <ProductImage
+                src={galleryImages[activeImageIdx]?.url ?? galleryImages[0]?.url}
+                alt={product.name}
+                className="w-full h-full object-cover"
+                fallback={
+                  <div className="flex flex-col items-center gap-4 p-8 text-center">
+                    <div
+                      className="w-36 h-36 rounded-full"
+                      style={{ backgroundColor: product.imagePlaceholderColor + '55' }}
+                    />
+                    <span className="section-label" style={{ color: 'var(--color-stone)' }}>
+                      {categoryName}
+                    </span>
+                  </div>
+                }
+              />
 
               <div className="absolute top-4 left-4 flex gap-2">
                 {product.isNew && (
@@ -332,18 +374,23 @@ export default function ConfiguratorPage() {
               </div>
             </div>
 
-            {images.length > 1 && (
+            {galleryImages.length > 1 && (
               <div className="flex gap-3 mt-3">
-                {images.map((img, idx) => (
+                {galleryImages.map((img, idx) => (
                   <button
-                    key={img}
+                    key={`${img.url}-${idx}`}
                     onClick={() => setActiveImageIdx(idx)}
                     className="w-20 h-20 border overflow-hidden transition-all"
                     style={{
                       borderColor: activeImageIdx === idx ? 'var(--color-espresso)' : 'var(--color-hairline)',
                     }}
                   >
-                    <img src={img} alt={`${product.name} view ${idx + 1}`} className="w-full h-full object-cover" />
+                    <ProductImage
+                      src={img.url}
+                      alt={`${product.name} ${img.label}`}
+                      className="w-full h-full object-cover"
+                      fallback={<div className="w-full h-full" style={{ backgroundColor: product.imagePlaceholderColor + '35' }} />}
+                    />
                   </button>
                 ))}
               </div>
@@ -387,6 +434,17 @@ export default function ConfiguratorPage() {
               </div>
             )}
 
+            {/* Customer-Selectable Options */}
+            {customOptions.length > 0 && (
+              <ProductOptionsSection
+                options={customOptions}
+                selectedOptions={selectedOptions}
+                errors={optionErrors}
+                onChange={handleOptionChange}
+              />
+            )}
+
+            {/* Descriptive Specifications (Read-Only) */}
             {specEntries.length > 0 && (
               <div className="border-t pt-6" style={{ borderColor: 'var(--color-hairline)' }}>
                 <p className="section-label mb-4">Specifications</p>
@@ -444,6 +502,13 @@ export default function ConfiguratorPage() {
                 </div>
               )}
 
+              {Object.keys(optionErrors).length > 0 && (
+                <div className="p-3 border text-xs font-mono flex items-center gap-2" style={{ borderColor: '#CC2244', color: '#CC2244', backgroundColor: 'rgba(204,34,68,0.06)' }}>
+                  <AlertCircle size={14} />
+                  <span>Please complete the required options above before adding to bag.</span>
+                </div>
+              )}
+
               <button
                 onClick={handleAddToCart}
                 disabled={product.stockQuantity === 0}
@@ -497,9 +562,66 @@ export default function ConfiguratorPage() {
 
       <div className="grid lg:grid-cols-2 gap-8 xl:gap-14">
 
-        {/* ── LEFT: Viewport (sticky) ─────────────────────── */}
+        {/* ── LEFT: Viewport & Photos (sticky) ──────────────── */}
         <div className="lg:sticky lg:top-24 lg:self-start">
-          <JewelryViewport config={config} viewMode={viewMode} onViewModeChange={setViewMode} />
+          {galleryImages.length > 0 && (
+            <div className="flex flex-wrap gap-2 mb-3">
+              {galleryImages.map((img, idx) => {
+                const isSelected = configurableMediaMode === 'photo' && activeImageIdx === idx;
+                return (
+                  <button
+                    key={`${img.url}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setActiveImageIdx(idx);
+                      setConfigurableMediaMode('photo');
+                    }}
+                    className="px-3 py-1.5 text-[0.62rem] tracking-widest uppercase font-mono border transition-all"
+                    style={{
+                      borderColor: isSelected ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                      backgroundColor: isSelected ? 'var(--color-espresso)' : 'var(--color-ivory)',
+                      color: isSelected ? 'var(--color-ivory)' : 'var(--color-stone)',
+                    }}
+                  >
+                    {img.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setConfigurableMediaMode('live')}
+                className="px-3 py-1.5 text-[0.62rem] tracking-widest uppercase font-mono border transition-all"
+                style={{
+                  borderColor: configurableMediaMode === 'live' ? 'var(--color-espresso)' : 'var(--color-hairline)',
+                  backgroundColor: configurableMediaMode === 'live' ? 'var(--color-espresso)' : 'var(--color-ivory)',
+                  color: configurableMediaMode === 'live' ? 'var(--color-ivory)' : 'var(--color-stone)',
+                }}
+              >
+                Live Parametric Preview
+              </button>
+            </div>
+          )}
+
+          {galleryImages.length > 0 && configurableMediaMode === 'photo' ? (
+            <div
+              className="aspect-square w-full overflow-hidden border relative flex items-center justify-center"
+              style={{
+                backgroundColor: product.imagePlaceholderColor + '18',
+                borderColor: 'var(--color-hairline)',
+              }}
+            >
+              <ProductImage
+                src={galleryImages[activeImageIdx]?.url ?? galleryImages[0]?.url}
+                alt={product.name}
+                className="w-full h-full object-cover"
+                fallback={
+                  <JewelryViewport config={config} viewMode={viewMode} onViewModeChange={(m) => { setViewMode(m); setConfigurableMediaMode('live'); }} />
+                }
+              />
+            </div>
+          ) : (
+            <JewelryViewport config={config} viewMode={viewMode} onViewModeChange={setViewMode} />
+          )}
 
           {/* Current SKU display */}
           <div
@@ -544,7 +666,7 @@ export default function ConfiguratorPage() {
                 {METAL_PURITIES.filter((p) => product.availableMetals.includes(p)).map((purity) => (
                   <button
                     key={purity}
-                    onClick={() => update({ metalPurity: purity })}
+                    onClick={() => updateVisual({ metalPurity: purity })}
                     className="px-4 py-2 text-[0.7rem] tracking-widest uppercase font-mono transition-all border"
                     style={{
                       borderColor: config.metalPurity === purity ? 'var(--color-espresso)' : 'var(--color-hairline)',
@@ -566,7 +688,7 @@ export default function ConfiguratorPage() {
                 {METAL_COLORS.filter((mc) => product.availableMetalColors.includes(mc)).map((mc) => (
                   <button
                     key={mc}
-                    onClick={() => update({ metalColor: mc })}
+                    onClick={() => updateVisual({ metalColor: mc })}
                     title={METAL_COLOR_LABELS[mc]}
                     className="flex flex-col items-center gap-2"
                   >
@@ -598,7 +720,7 @@ export default function ConfiguratorPage() {
                 {product.availableStones.map((stone) => (
                   <button
                     key={stone}
-                    onClick={() => update({ stone })}
+                    onClick={() => updateVisual({ stone })}
                     className="flex items-center gap-3 px-3 py-2.5 border transition-all text-left"
                     style={{
                       borderColor: config.stone === stone ? 'var(--color-espresso)' : 'var(--color-hairline)',
@@ -631,7 +753,7 @@ export default function ConfiguratorPage() {
                 {product.availableCuts.map((cut) => (
                   <button
                     key={cut}
-                    onClick={() => update({ cut })}
+                    onClick={() => updateVisual({ cut })}
                     className="px-3 py-2 text-[0.65rem] tracking-wide uppercase font-mono border transition-all"
                     style={{
                       borderColor: config.cut === cut ? 'var(--color-espresso)' : 'var(--color-hairline)',
@@ -675,7 +797,7 @@ export default function ConfiguratorPage() {
                 {product.availableSettings.map((setting) => (
                   <button
                     key={setting}
-                    onClick={() => update({ setting })}
+                    onClick={() => updateVisual({ setting })}
                     className="px-3 py-2 text-[0.65rem] tracking-wide uppercase font-mono border transition-all"
                     style={{
                       borderColor: config.setting === setting ? 'var(--color-espresso)' : 'var(--color-hairline)',
@@ -764,6 +886,33 @@ export default function ConfiguratorPage() {
             </ConfigSection>
           )}
 
+          {/* ─ Customer-Selectable Options (generic options for any product) ─ */}
+          {customOptions.length > 0 && (
+            <ProductOptionsSection
+              options={customOptions}
+              selectedOptions={selectedOptions}
+              errors={optionErrors}
+              onChange={handleOptionChange}
+            />
+          )}
+
+          {/* ─ Descriptive Specifications (if configured) ───────────────────── */}
+          {product.specifications &&
+            Object.entries(product.specifications).filter(([, v]) => String(v ?? '').trim() !== '').length > 0 && (
+              <ConfigSection title="Specifications">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {Object.entries(product.specifications)
+                    .filter(([, v]) => String(v ?? '').trim() !== '')
+                    .map(([key, val]) => (
+                      <div key={key} className="p-3 border" style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}>
+                        <p className="section-label mb-1">{key}</p>
+                        <p className="text-sm" style={{ color: 'var(--color-espresso)', fontFamily: 'var(--font-sans)' }}>{val}</p>
+                      </div>
+                    ))}
+                </div>
+              </ConfigSection>
+            )}
+
           {/* ─ Laser Engraving ─────────────────────────────── */}
           <ConfigSection title="Custom Laser Engraving (optional)">
             <input
@@ -806,7 +955,12 @@ export default function ConfiguratorPage() {
             </p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex items-center gap-3">
+            {Object.keys(optionErrors).length > 0 && (
+              <span className="text-xs font-mono" style={{ color: '#CC2244' }}>
+                Please complete required options above
+              </span>
+            )}
             <button
               onClick={handleSaveClick}
               id="configurator-save-btn"
@@ -854,6 +1008,122 @@ function ConfigSection({ title, children }: { title: string; children: React.Rea
     <div className="border-t pt-6" style={{ borderColor: 'var(--color-hairline)' }}>
       <p className="section-label mb-4">{title.toUpperCase()}</p>
       {children}
+    </div>
+  );
+}
+
+// ─── Customer-Selectable Product Options ──────────────────────
+function ProductOptionsSection({
+  options,
+  selectedOptions,
+  errors,
+  onChange,
+}: {
+  options: ProductOption[];
+  selectedOptions: Record<string, string>;
+  errors: Record<string, string>;
+  onChange: (optionName: string, value: string) => void;
+}) {
+  return (
+    <div className="border-t pt-6 space-y-5" style={{ borderColor: 'var(--color-hairline)' }}>
+      <p className="section-label">OPTIONS</p>
+      {options.map((opt) => {
+        const val = selectedOptions[opt.name] ?? '';
+        const err = errors[opt.name];
+
+        return (
+          <div key={opt.id}>
+            <div className="flex items-center justify-between mb-2">
+              <label
+                className="text-xs font-mono tracking-wider uppercase"
+                style={{ color: 'var(--color-espresso)' }}
+              >
+                {opt.name}
+                {opt.required && (
+                  <span className="ml-1.5 text-[0.65rem]" style={{ color: '#CC2244' }}>
+                    * Required
+                  </span>
+                )}
+              </label>
+              {!opt.required && (
+                <span className="text-[0.62rem] font-mono" style={{ color: 'var(--color-stone)' }}>
+                  Optional
+                </span>
+              )}
+            </div>
+
+            {opt.type === 'dropdown' && (
+              <select
+                value={val}
+                onChange={(e) => onChange(opt.name, e.target.value)}
+                aria-label={opt.name}
+                className="w-full px-3 py-2.5 text-sm border bg-transparent outline-none transition-colors"
+                style={{
+                  borderColor: err ? '#CC2244' : 'var(--color-hairline)',
+                  backgroundColor: 'var(--color-ivory)',
+                  color: 'var(--color-espresso)',
+                  fontFamily: 'var(--font-sans)',
+                }}
+              >
+                <option value="">Select {opt.name}...</option>
+                {(opt.choices ?? []).map((choice) => (
+                  <option key={choice} value={choice}>
+                    {choice}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {opt.type === 'pills' && (
+              <div className="flex flex-wrap gap-2">
+                {(opt.choices ?? []).map((choice) => {
+                  const active = val === choice;
+                  return (
+                    <button
+                      key={choice}
+                      type="button"
+                      onClick={() => onChange(opt.name, active && !opt.required ? '' : choice)}
+                      className="px-4 py-2 text-[0.7rem] tracking-widest uppercase font-mono transition-all border"
+                      style={{
+                        borderColor: active
+                          ? 'var(--color-espresso)'
+                          : err
+                            ? '#CC2244'
+                            : 'var(--color-hairline)',
+                        backgroundColor: active ? 'var(--color-espresso)' : 'transparent',
+                        color: active ? 'var(--color-ivory)' : 'var(--color-stone)',
+                      }}
+                    >
+                      {choice}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {opt.type === 'text' && (
+              <input
+                type="text"
+                value={val}
+                maxLength={120}
+                onChange={(e) => onChange(opt.name, e.target.value)}
+                placeholder={opt.placeholder || `Enter ${opt.name.toLowerCase()}...`}
+                className="input-underline"
+                style={{
+                  borderColor: err ? '#CC2244' : undefined,
+                }}
+              />
+            )}
+
+            {err && (
+              <p className="mt-1.5 flex items-center gap-1 text-xs font-mono" style={{ color: '#CC2244' }}>
+                <AlertCircle size={12} />
+                {err}
+              </p>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

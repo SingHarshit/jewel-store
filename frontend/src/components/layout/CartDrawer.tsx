@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { X, Trash2, Plus, Minus, ShieldCheck, Truck, Star } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useJewelryStore } from '../../store/useJewelryStore';
+import ProductImage from '../common/ProductImage';
 import { formatPrice, formatBNPL } from '../../utils/pricingEngine';
 import {
   CATEGORY_LABELS,
@@ -121,11 +122,14 @@ export default function CartDrawer() {
                         className="w-20 h-20 flex-shrink-0 overflow-hidden"
                         style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}
                       >
-                        {item.imageUrl ? (
-                          <img src={item.imageUrl} alt={item.productName ?? item.sku} className="w-full h-full object-cover" />
-                        ) : (
-                          <JewelryMiniPreview category={item.config?.category ?? 'RG'} metalColor={item.config?.metalColor ?? 'YG'} />
-                        )}
+                        <ProductImage
+                          src={item.imageUrl}
+                          alt={item.productName ?? item.sku}
+                          className="w-full h-full object-cover"
+                          fallback={
+                            <JewelryMiniPreview category={item.config?.category ?? 'RG'} metalColor={item.config?.metalColor ?? 'YG'} />
+                          }
+                        />
                       </div>
 
                       {/* Info */}
@@ -145,6 +149,23 @@ export default function CartDrawer() {
                           <p className="text-xs mt-2" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
                             {CATEGORY_LABELS[item.config?.category] ?? item.config?.category ?? 'Collection Piece'}
                           </p>
+                        )}
+                        {item.selectedOptions && Object.keys(item.selectedOptions).length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-1.5">
+                            {Object.entries(item.selectedOptions).map(([optName, optVal]) => (
+                              <span
+                                key={optName}
+                                className="text-[0.65rem] px-2 py-0.5 border font-mono"
+                                style={{
+                                  borderColor: 'var(--color-hairline)',
+                                  backgroundColor: 'var(--color-ivory)',
+                                  color: 'var(--color-espresso)',
+                                }}
+                              >
+                                {optName}: {optVal}
+                              </span>
+                            ))}
+                          </div>
                         )}
                         {item.engraving && (
                           <p className="text-xs mt-1 italic" style={{ color: 'var(--color-stone)' }}>

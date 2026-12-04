@@ -211,6 +211,7 @@ export const paymentService = {
       order: {
         id: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,
+        items: updatedOrder.items,
         totalUSD: Number(updatedOrder.totalAmount),
         currency: updatedOrder.currency,
         orderStatus: updatedOrder.orderStatus,
@@ -219,6 +220,7 @@ export const paymentService = {
         stages: updatedOrder.stages,
         razorpayOrderId: updatedOrder.razorpayOrderId,
         razorpayPaymentId: updatedOrder.razorpayPaymentId,
+        placedAt: updatedOrder.createdAt.toISOString(),
         sizingKitVoucherGenerated
       }
     };

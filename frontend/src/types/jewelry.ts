@@ -81,6 +81,17 @@ export interface AdminCategoryInput {
 // ---------------------------------------------------------------
 // Product / Catalog
 // ---------------------------------------------------------------
+export type ProductOptionInputType = 'dropdown' | 'pills' | 'text';
+
+export interface ProductOption {
+  id: string;
+  name: string;
+  type: ProductOptionInputType;
+  choices?: string[];
+  required: boolean;
+  placeholder?: string;
+}
+
 export interface JewelryProduct {
   id: string;
   slug: string;
@@ -104,6 +115,7 @@ export interface JewelryProduct {
   sku?: string | null;
   stockQuantity?: number | null;
   specifications?: Record<string, string> | null;
+  customOptions?: ProductOption[];
   studioImageUrl?: string | null;
   lifestyleImageUrl?: string | null;
   tags: string[];
@@ -124,6 +136,7 @@ export interface CartItem {
   imageUrl?: string;
   isConfigurable?: boolean;
   config: JewelryConfig;
+  selectedOptions?: Record<string, string>;
   sku: string;
   priceUSD: number;
   quantity: number;
@@ -410,6 +423,7 @@ export interface AdminProductInput {
   sku?: string;
   stockQuantity?: number | null;
   specifications?: Record<string, string> | null;
+  customOptions?: ProductOption[];
   imagePlaceholderColor: string;
   studioImageUrl?: string;
   lifestyleImageUrl?: string;

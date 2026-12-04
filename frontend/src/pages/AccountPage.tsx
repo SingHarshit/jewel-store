@@ -739,6 +739,59 @@ export default function AccountPage() {
                     </div>
                   )}
 
+                  {/* Order Items & Selected Options */}
+                  {Array.isArray(order.items) && order.items.length > 0 && (
+                    <div className="px-6 py-4 border-b space-y-2.5" style={{ borderColor: 'var(--color-hairline)' }}>
+                      <p className="section-label">Pieces &amp; Selections</p>
+                      {order.items.map((item, idx) => {
+                        const selectedEntries = item.selectedOptions
+                          ? Object.entries(item.selectedOptions).filter(([, v]) => String(v ?? '').trim() !== '')
+                          : [];
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className="flex flex-wrap items-start justify-between gap-2 text-xs p-3 border"
+                            style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
+                          >
+                            <div className="min-w-0">
+                              <p style={{ fontFamily: 'var(--font-serif)', fontSize: '0.95rem', color: 'var(--color-espresso)' }}>
+                                {item.productName || item.productId || item.sku}
+                              </p>
+                              <p className="text-[0.68rem] font-mono mt-0.5" style={{ color: 'var(--color-stone)' }}>
+                                Qty: {item.quantity} · SKU: {item.sku}
+                              </p>
+                              {selectedEntries.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                  {selectedEntries.map(([optName, optVal]) => (
+                                    <span
+                                      key={optName}
+                                      className="text-[0.65rem] px-2 py-0.5 border font-mono"
+                                      style={{
+                                        borderColor: 'var(--color-hairline)',
+                                        backgroundColor: 'var(--color-ivory)',
+                                        color: 'var(--color-espresso)',
+                                      }}
+                                    >
+                                      {optName}: {optVal}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {item.engraving && (
+                                <p className="text-[0.68rem] italic mt-1" style={{ color: 'var(--color-stone)' }}>
+                                  {item.isConfigurable === false ? 'Note' : 'Engraving'}: "{item.engraving}"
+                                </p>
+                              )}
+                            </div>
+                            <span className="font-mono" style={{ color: 'var(--color-espresso)' }}>
+                              {formatPrice((item.priceUSD || 0) * (item.quantity || 1), currency)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {/* Stage timeline */}
                   <div className="px-6 py-6">
                     <div className="relative">

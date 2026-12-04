@@ -5,15 +5,19 @@ import {
   Plus, Edit3, Trash2, Copy, ToggleLeft, ToggleRight,
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
+  ChevronUp, ChevronDown, ListChecks,
   Shield, Truck, FlaskConical, Award, ImageIcon, Settings, Eye,
   BarChart3, Users, Star, CreditCard, Menu,
 } from 'lucide-react';
 import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
 import { adminApi } from '../../services/api';
+import { getPrimaryProductImage, inspectImageUrl } from '../../utils/productImages';
 import type {
   Category,
   AdminCategoryInput,
   JewelryProduct,
+  ProductOption,
+  ProductOptionInputType,
   MetalPurity,
   MetalColor,
   StoneType,
@@ -880,14 +884,12 @@ function CategoryFormDrawer({
             </FormField>
           </div>
 
-          <FormField label="Category Image URL (optional)">
-            <input
-              style={inputStyle}
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://images.unsplash.com/..."
-            />
-          </FormField>
+          <ImageUrlFieldWithPreview
+            label="Category Image URL (optional — HTTPS / Cloudinary URL)"
+            value={imageUrl}
+            onChange={setImageUrl}
+            placeholder="https://res.cloudinary.com/.../image/upload/..."
+          />
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} style={{ accentColor: ADMIN_CHAMPAGNE }} />
@@ -913,11 +915,11 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
   const {
     catalog,
     categories,
+    adminSetCatalog,
     adminAddProduct,
     adminUpdateProduct,
     adminDeleteProduct,
     adminToggleProductStatus,
-    fetchCatalog,
   } = useJewelryStore();
 
   const [search, setSearch] = useState('');
@@ -946,10 +948,34 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
     setErrorBanner(null);
     const stamp = Date.now().toString().slice(-4);
     const payload: Partial<JewelryProduct> = {
-      ...product,
-      id: undefined,
-      slug: `${product.slug}-copy-${stamp}`,
       name: `${product.name} (Copy)`,
+      slug: `${product.slug}-copy-${stamp}`,
+      category: product.category,
+      categoryId: product.categoryId ?? undefined,
+      style: product.style,
+      shortDescription: product.shortDescription,
+      price: product.price ?? product.baseCraftsmanshipFee,
+      baseCraftsmanshipFee: product.baseCraftsmanshipFee,
+      metalWeightGrams: product.metalWeightGrams,
+      availableMetals: product.availableMetals,
+      availableMetalColors: product.availableMetalColors,
+      availableStones: product.availableStones,
+      availableCuts: product.availableCuts,
+      availableSettings: product.availableSettings,
+      availableCaratWeights: product.availableCaratWeights,
+      defaultConfig: product.defaultConfig,
+      isConfigurable: product.isConfigurable,
+      sku: product.sku ?? undefined,
+      stockQuantity: product.stockQuantity ?? null,
+      specifications: product.specifications ?? null,
+      customOptions: product.customOptions ?? [],
+      imagePlaceholderColor: product.imagePlaceholderColor,
+      studioImageUrl: product.studioImageUrl ?? undefined,
+      lifestyleImageUrl: product.lifestyleImageUrl ?? undefined,
+      tags: product.tags,
+      isNew: product.isNew,
+      isBestseller: product.isBestseller,
+      isActive: product.isActive,
     };
     try {
       const created = await adminApi.createProduct(payload);
@@ -1086,9 +1112,15 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = ADMIN_PANEL)}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
-                <div className="pr-3">
-                  <div style={{ fontSize: '0.78rem', color: '#F3F1EC', marginBottom: 2 }}>{product.name}</div>
-                  <div style={{ fontSize: '0.58rem', color: ADMIN_STONE }}>{product.slug}</div>
+                <div className="pr-3 flex items-center gap-3 min-w-0">
+                  <AdminProductThumb product={product} />
+                  <div className="min-w-0">
+                    <div className="truncate" style={{ fontSize: '0.78rem', color: '#F3F1EC', marginBottom: 2 }}>{product.name}</div>
+                    <div className="truncate" style={{ fontSize: '0.58rem', color: ADMIN_STONE }}>
+                      {product.slug}
+                      {(product.customOptions?.length ?? 0) > 0 && ` · ${product.customOptions!.length} option(s)`}
+                    </div>
+                  </div>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.62rem', color: ADMIN_CHAMPAGNE, padding: '2px 6px', border: `1px solid rgba(197,168,128,0.3)`, borderRadius: 2 }}>
@@ -1167,7 +1199,9 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
               const created = await adminApi.createProduct(payload);
               adminAddProduct(created);
             }
-            void fetchCatalog();
+            adminApi.getProducts()
+              .then((prods) => { if (Array.isArray(prods)) adminSetCatalog(prods); })
+              .catch(() => {});
             setIsCreating(false);
             setEditingProduct(null);
           }}
@@ -1228,6 +1262,9 @@ function ProductFormDrawer({
   }));
 
   const [tagsText, setTagsText] = useState((product?.tags ?? []).join(', '));
+  const [customOptions, setCustomOptions] = useState<ProductOption[]>(
+    () => (Array.isArray(product?.customOptions) ? product.customOptions : [])
+  );
   const [specRows, setSpecRows] = useState<{ key: string; value: string }[]>(() => {
     if (product?.specifications) {
       return Object.entries(product.specifications).map(([key, value]) => ({
@@ -1284,6 +1321,48 @@ function ProductFormDrawer({
       return;
     }
 
+    const studioUrlCheck = inspectImageUrl(form.studioImageUrl ?? '');
+    if (!studioUrlCheck.validFormat) {
+      setError(`Studio Image URL: ${studioUrlCheck.error}`);
+      return;
+    }
+
+    const lifestyleUrlCheck = inspectImageUrl(form.lifestyleImageUrl ?? '');
+    if (!lifestyleUrlCheck.validFormat) {
+      setError(`Lifestyle Image URL: ${lifestyleUrlCheck.error}`);
+      return;
+    }
+
+    const cleanedOptions: ProductOption[] = [];
+    const seenOptionNames = new Set<string>();
+    for (const opt of customOptions) {
+      const name = opt.name.trim();
+      if (!name) {
+        setError('Every customer-selectable option must have a name (or remove blank options).');
+        return;
+      }
+      const lowerName = name.toLowerCase();
+      if (seenOptionNames.has(lowerName)) {
+        setError(`Duplicate option name "${name}". Each option on a product must have a unique name.`);
+        return;
+      }
+      seenOptionNames.add(lowerName);
+
+      const choices = (opt.choices ?? []).map((c) => c.trim()).filter(Boolean);
+      if ((opt.type === 'dropdown' || opt.type === 'pills') && choices.length === 0) {
+        setError(`Option "${name}" uses ${opt.type === 'dropdown' ? 'Dropdown' : 'Choice Buttons'} and needs at least one choice.`);
+        return;
+      }
+      cleanedOptions.push({
+        id: opt.id || `opt-${Date.now()}-${cleanedOptions.length}`,
+        name,
+        type: opt.type,
+        choices: opt.type === 'text' ? [] : choices,
+        required: Boolean(opt.required),
+        placeholder: opt.type === 'text' ? (opt.placeholder?.trim() || undefined) : undefined,
+      });
+    }
+
     const slug =
       form.slug?.trim() ||
       form.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -1314,13 +1393,14 @@ function ProductFormDrawer({
       baseCraftsmanshipFee: laborNum,
       metalWeightGrams: isJewelryMode ? Number(form.metalWeightGrams || 0) : 0,
       isConfigurable: isJewelryMode,
-      sku: form.sku?.trim() || undefined,
+      sku: form.sku?.trim() || '',
       stockQuantity: form.stockQuantity !== null && form.stockQuantity !== undefined && String(form.stockQuantity) !== ''
         ? Number(form.stockQuantity)
         : null,
       specifications: Object.keys(specsRecord).length > 0 ? specsRecord : null,
-      studioImageUrl: form.studioImageUrl?.trim() || undefined,
-      lifestyleImageUrl: form.lifestyleImageUrl?.trim() || undefined,
+      customOptions: cleanedOptions,
+      studioImageUrl: form.studioImageUrl?.trim() || '',
+      lifestyleImageUrl: form.lifestyleImageUrl?.trim() || '',
       imagePlaceholderColor: form.imagePlaceholderColor ?? '#C5A880',
       tags: parsedTags,
       isNew: Boolean(form.isNew),
@@ -1502,19 +1582,28 @@ function ProductFormDrawer({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Studio Image URL (optional)">
-              <input style={inputStyle} value={form.studioImageUrl ?? ''} onChange={(e) => update('studioImageUrl', e.target.value)} placeholder="https://..." />
-            </FormField>
-            <FormField label="Lifestyle Image URL (optional)">
-              <input style={inputStyle} value={form.lifestyleImageUrl ?? ''} onChange={(e) => update('lifestyleImageUrl', e.target.value)} placeholder="https://..." />
-            </FormField>
+          <div className="space-y-4">
+            <ImageUrlFieldWithPreview
+              label="Studio Image URL (HTTPS / Cloudinary URL)"
+              value={form.studioImageUrl ?? ''}
+              onChange={(val) => update('studioImageUrl', val)}
+              placeholder="https://res.cloudinary.com/<cloud>/image/upload/..."
+            />
+            <ImageUrlFieldWithPreview
+              label="Lifestyle Image URL (optional — HTTPS / Cloudinary URL)"
+              value={form.lifestyleImageUrl ?? ''}
+              onChange={(val) => update('lifestyleImageUrl', val)}
+              placeholder="https://res.cloudinary.com/<cloud>/image/upload/..."
+            />
+            <p style={{ fontSize: '0.58rem', color: ADMIN_STONE, lineHeight: 1.5 }}>
+              Paste a direct HTTPS image URL (for example a Cloudinary delivery URL from <code style={{ color: ADMIN_CHAMPAGNE }}>res.cloudinary.com</code>). Pasting a URL links an already-hosted image; it does not upload a local file to Cloudinary.
+            </p>
           </div>
         </FormSection>
 
         {/* Jewelry-only customization axes */}
-        {isJewelryMode ? (
-          <FormSection title="Jewelry Customization Axes">
+        {isJewelryMode && (
+          <FormSection title="Jewelry Configurator Axes (3D / Parametric)">
             <CheckboxGroup
               label="Available Metals"
               options={METAL_OPTIONS}
@@ -1546,45 +1635,57 @@ function ProductFormDrawer({
               onToggle={(v) => toggleArrayItem('availableSettings', v as SettingStyle)}
             />
           </FormSection>
-        ) : (
-          <FormSection title="Optional Specifications">
-            <div className="space-y-2">
-              {specRows.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-[1fr_1fr_32px] gap-2 items-center">
-                  <input
-                    style={inputStyle}
-                    value={row.key}
-                    onChange={(e) =>
-                      setSpecRows((rows) => rows.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
-                    }
-                    placeholder="Label (e.g. Material)"
-                  />
-                  <input
-                    style={inputStyle}
-                    value={row.value}
-                    onChange={(e) =>
-                      setSpecRows((rows) => rows.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
-                    }
-                    placeholder="Value (e.g. Italian Calfskin)"
-                  />
-                  <ActionIconBtn
-                    icon={<X size={12} />}
-                    title="Remove"
-                    onClick={() => setSpecRows((rows) => rows.filter((_, i) => i !== idx))}
-                    danger
-                  />
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setSpecRows((rows) => [...rows, { key: '', value: '' }])}
-                style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem' }}
-              >
-                <Plus size={11} /> Add Specification Field
-              </button>
-            </div>
-          </FormSection>
         )}
+
+        {/* Customer-Selectable Options (for any category: crochet, tote bags, ladies' bags, bracelets, jewelry, etc.) */}
+        <FormSection title="Customer-Selectable Options (Interactive)">
+          <p style={{ fontSize: '0.6rem', color: ADMIN_STONE, lineHeight: 1.5, marginTop: -6 }}>
+            Define choices or text fields customers must or may select before adding to bag (e.g. Color, Size, Strap Style, Material, Finish, Bracelet Length). Saved with cart &amp; order items.
+          </p>
+          <CustomOptionsEditor options={customOptions} onChange={setCustomOptions} />
+        </FormSection>
+
+        {/* Descriptive Specifications (Read-Only Product Info) */}
+        <FormSection title="Descriptive Specifications (Read-Only Info)">
+          <p style={{ fontSize: '0.6rem', color: ADMIN_STONE, lineHeight: 1.5, marginTop: -6 }}>
+            Informational product details displayed on the product page (not selectable by customers).
+          </p>
+          <div className="space-y-2">
+            {specRows.map((row, idx) => (
+              <div key={idx} className="grid grid-cols-[1fr_1fr_32px] gap-2 items-center">
+                <input
+                  style={inputStyle}
+                  value={row.key}
+                  onChange={(e) =>
+                    setSpecRows((rows) => rows.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
+                  }
+                  placeholder="Label (e.g. Dimensions)"
+                />
+                <input
+                  style={inputStyle}
+                  value={row.value}
+                  onChange={(e) =>
+                    setSpecRows((rows) => rows.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                  }
+                  placeholder="Value (e.g. 34 × 28 × 12 cm)"
+                />
+                <ActionIconBtn
+                  icon={<X size={12} />}
+                  title="Remove"
+                  onClick={() => setSpecRows((rows) => rows.filter((_, i) => i !== idx))}
+                  danger
+                />
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setSpecRows((rows) => [...rows, { key: '', value: '' }])}
+              style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem' }}
+            >
+              <Plus size={11} /> Add Specification Row
+            </button>
+          </div>
+        </FormSection>
 
         {/* Tags & Badges */}
         <FormSection title="Metadata & Badges">
@@ -1880,6 +1981,68 @@ function OrderPipelineManager() {
                 <StagePill stage={order.currentStage} large />
               </div>
             </div>
+
+            {/* Order Items & Customer Option Selections */}
+            {Array.isArray(order.items) && order.items.length > 0 && (
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
+                <SectionTitle icon={<Package size={14} />}>Order Items &amp; Customer Selections</SectionTitle>
+                <div className="space-y-3 mt-4">
+                  {order.items.map((item, idx) => {
+                    const selectedEntries = item.selectedOptions
+                      ? Object.entries(item.selectedOptions).filter(([, v]) => String(v ?? '').trim() !== '')
+                      : [];
+                    return (
+                      <div key={item.id || idx} style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, padding: 14, borderRadius: 2 }}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div style={{ fontSize: '0.82rem', color: '#F3F1EC', fontFamily: 'var(--font-serif)' }}>
+                              {item.productName || item.productId || item.sku}
+                            </div>
+                            <div style={{ fontSize: '0.6rem', color: ADMIN_CHAMPAGNE, marginTop: 2 }}>
+                              SKU: {item.sku} · Qty: {item.quantity}
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>
+                            ${(Number(item.priceUSD || 0) * Number(item.quantity || 1)).toLocaleString()}
+                          </div>
+                        </div>
+                        {item.isConfigurable !== false && item.config?.metalPurity && (
+                          <div style={{ fontSize: '0.62rem', color: ADMIN_STONE, marginTop: 6 }}>
+                            Jewelry Spec: {item.config.metalPurity} {item.config.metalColor} · {item.config.caratWeight}ct {item.config.stone} ({item.config.cut})
+                            {item.config.ringSize ? ` · Size ${item.config.ringSize}` : ''}
+                            {item.config.chainLength ? ` · ${item.config.chainLength}"` : ''}
+                          </div>
+                        )}
+                        {selectedEntries.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            {selectedEntries.map(([optName, optVal]) => (
+                              <span
+                                key={optName}
+                                style={{
+                                  fontSize: '0.58rem',
+                                  padding: '2px 8px',
+                                  border: `1px solid rgba(197,168,128,0.35)`,
+                                  color: ADMIN_CHAMPAGNE,
+                                  backgroundColor: 'rgba(197,168,128,0.08)',
+                                  borderRadius: 2,
+                                }}
+                              >
+                                {optName}: {optVal}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {item.engraving && (
+                          <div style={{ fontSize: '0.62rem', color: ADMIN_STONE, marginTop: 6, fontStyle: 'italic' }}>
+                            Note / Engraving: "{item.engraving}"
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Razorpay Payment & Order State Machine */}
             <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
@@ -2346,6 +2509,342 @@ function Overlay({ children, onClose }: { children: React.ReactNode; onClose: ()
       onClick={onClose}
     >
       <div onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div>
+  );
+}
+
+function AdminProductThumb({ product }: { product: JewelryProduct }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgUrl = getPrimaryProductImage(product);
+
+  return (
+    <div
+      className="w-9 h-9 rounded-sm flex-shrink-0 overflow-hidden flex items-center justify-center"
+      style={{
+        backgroundColor: (product.imagePlaceholderColor || '#C5A880') + '26',
+        border: `1px solid ${ADMIN_BORDER}`,
+      }}
+    >
+      {imgUrl && failedUrl !== imgUrl ? (
+        <img
+          src={imgUrl}
+          alt={product.name}
+          onError={() => setFailedUrl(imgUrl)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <div
+          className="w-3.5 h-3.5 rounded-full"
+          style={{ backgroundColor: product.imagePlaceholderColor || '#C5A880' }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ImageUrlFieldWithPreview({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+}) {
+  const trimmed = value.trim();
+  const check = inspectImageUrl(trimmed);
+  const [statusForUrl, setStatusForUrl] = useState<{ url: string; status: 'loaded' | 'error' } | null>(null);
+
+  const imgState: 'idle' | 'loading' | 'loaded' | 'error' =
+    !trimmed || !check.validFormat
+      ? 'idle'
+      : statusForUrl?.url === trimmed
+        ? statusForUrl.status
+        : 'loading';
+
+  return (
+    <div>
+      <label style={labelStyle}>{label}</label>
+      <div className="flex gap-2 items-center">
+        <input
+          style={{ ...inputStyle, flex: 1 }}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+        />
+        {trimmed && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            style={{ ...btnSecondaryStyle, padding: '7px 10px', fontSize: '0.58rem' }}
+            title="Clear image URL"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      {!check.validFormat && check.error && (
+        <div className="mt-2 flex items-center gap-1.5" style={{ fontSize: '0.62rem', color: ADMIN_DANGER }}>
+          <AlertCircle size={12} />
+          <span>{check.error}</span>
+        </div>
+      )}
+
+      {check.validFormat && check.warning && (
+        <div className="mt-2 flex items-center gap-1.5" style={{ fontSize: '0.62rem', color: '#E8B86A' }}>
+          <AlertCircle size={12} />
+          <span>{check.warning}</span>
+        </div>
+      )}
+
+      {trimmed && check.validFormat && (
+        <div
+          className="mt-2 p-2.5 flex items-center gap-3"
+          style={{
+            backgroundColor: ADMIN_PANEL,
+            border: `1px solid ${imgState === 'error' ? ADMIN_DANGER : ADMIN_BORDER}`,
+            borderRadius: 2,
+          }}
+        >
+          <div
+            className="w-16 h-16 flex-shrink-0 overflow-hidden flex items-center justify-center"
+            style={{ backgroundColor: 'rgba(255,255,255,0.03)', border: `1px solid ${ADMIN_BORDER}` }}
+          >
+            {imgState === 'error' ? (
+              <AlertCircle size={20} style={{ color: ADMIN_DANGER }} />
+            ) : (
+              <img
+                src={trimmed}
+                alt="Preview"
+                onLoad={() => setStatusForUrl({ url: trimmed, status: 'loaded' })}
+                onError={() => setStatusForUrl({ url: trimmed, status: 'error' })}
+                className="w-full h-full object-cover"
+              />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            {imgState === 'loading' && (
+              <div style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>Loading image preview...</div>
+            )}
+            {imgState === 'loaded' && (
+              <div style={{ fontSize: '0.62rem', color: ADMIN_SUCCESS }}>
+                Preview loaded · Ready to display on storefront
+              </div>
+            )}
+            {imgState === 'error' && (
+              <div style={{ fontSize: '0.62rem', color: ADMIN_DANGER, lineHeight: 1.45 }}>
+                Could not load image from this URL. Verify it is a direct, publicly accessible HTTPS image link (e.g. from <code style={{ color: '#F3F1EC' }}>res.cloudinary.com</code>).
+              </div>
+            )}
+            <div className="truncate mt-1" style={{ fontSize: '0.56rem', color: ADMIN_STONE }}>
+              {trimmed}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomOptionsEditor({
+  options,
+  onChange,
+}: {
+  options: ProductOption[];
+  onChange: (next: ProductOption[]) => void;
+}) {
+  const [choiceInputs, setChoiceInputs] = useState<Record<string, string>>({});
+
+  const addOption = (preset?: Partial<ProductOption>) => {
+    const id = `opt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nextOpt: ProductOption = {
+      id,
+      name: preset?.name ?? '',
+      type: preset?.type ?? 'dropdown',
+      choices: preset?.choices ?? [],
+      required: preset?.required ?? false,
+      placeholder: preset?.placeholder ?? '',
+    };
+    onChange([...options, nextOpt]);
+    if (nextOpt.choices && nextOpt.choices.length > 0) {
+      setChoiceInputs((prev) => ({ ...prev, [id]: nextOpt.choices!.join(', ') }));
+    }
+  };
+
+  const updateOpt = (id: string, patch: Partial<ProductOption>) => {
+    onChange(options.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+  };
+
+  const removeOpt = (id: string) => {
+    onChange(options.filter((o) => o.id !== id));
+  };
+
+  const moveOpt = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= options.length) return;
+    const copy = [...options];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(target, 0, moved);
+    onChange(copy);
+  };
+
+  return (
+    <div className="space-y-3">
+      {options.map((opt, idx) => {
+        const rawChoices =
+          choiceInputs[opt.id] !== undefined ? choiceInputs[opt.id] : (opt.choices ?? []).join(', ');
+        const isChoiceType = opt.type === 'dropdown' || opt.type === 'pills';
+
+        return (
+          <div
+            key={opt.id}
+            style={{
+              backgroundColor: ADMIN_PANEL,
+              border: `1px solid ${ADMIN_BORDER}`,
+              padding: 14,
+              borderRadius: 2,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5" style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, letterSpacing: '0.12em', textTransform: 'uppercase' }}>
+                <ListChecks size={12} /> Option {idx + 1}
+              </span>
+              <div className="flex items-center gap-1">
+                <ActionIconBtn icon={<ChevronUp size={12} />} title="Move up" onClick={() => moveOpt(idx, -1)} />
+                <ActionIconBtn icon={<ChevronDown size={12} />} title="Move down" onClick={() => moveOpt(idx, 1)} />
+                <ActionIconBtn icon={<Trash2 size={12} />} title="Remove option" onClick={() => removeOpt(opt.id)} danger />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label style={labelStyle}>Option Name *</label>
+                <input
+                  style={inputStyle}
+                  value={opt.name}
+                  onChange={(e) => updateOpt(opt.id, { name: e.target.value })}
+                  placeholder="e.g. Color, Strap Style, Bracelet Length"
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>Input Type</label>
+                <select
+                  style={selectStyle}
+                  value={opt.type}
+                  onChange={(e) => updateOpt(opt.id, { type: e.target.value as ProductOptionInputType })}
+                >
+                  <option value="dropdown">Dropdown (Select)</option>
+                  <option value="pills">Choice Buttons</option>
+                  <option value="text">Text Input</option>
+                </select>
+              </div>
+            </div>
+
+            {isChoiceType ? (
+              <div>
+                <label style={labelStyle}>Choices (comma-separated) *</label>
+                <input
+                  style={inputStyle}
+                  value={rawChoices}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    setChoiceInputs((prev) => ({ ...prev, [opt.id]: text }));
+                    const parsed = text
+                      .split(',')
+                      .map((c) => c.trim())
+                      .filter(Boolean);
+                    updateOpt(opt.id, { choices: parsed });
+                  }}
+                  placeholder="e.g. Ivory, Sage Green, Espresso"
+                />
+                {(opt.choices ?? []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {opt.choices!.map((choice, cIdx) => (
+                      <span
+                        key={`${choice}-${cIdx}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5"
+                        style={{
+                          fontSize: '0.58rem',
+                          border: `1px solid rgba(197,168,128,0.35)`,
+                          color: ADMIN_CHAMPAGNE,
+                          backgroundColor: 'rgba(197,168,128,0.08)',
+                          borderRadius: 2,
+                        }}
+                      >
+                        {choice}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextChoices = (opt.choices ?? []).filter((_, i) => i !== cIdx);
+                            setChoiceInputs((prev) => ({ ...prev, [opt.id]: nextChoices.join(', ') }));
+                            updateOpt(opt.id, { choices: nextChoices });
+                          }}
+                          style={{ background: 'none', border: 'none', color: ADMIN_STONE, cursor: 'pointer', padding: 0, lineHeight: 1 }}
+                          aria-label={`Remove choice ${choice}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <label style={labelStyle}>Input Placeholder (optional)</label>
+                <input
+                  style={inputStyle}
+                  value={opt.placeholder ?? ''}
+                  onChange={(e) => updateOpt(opt.id, { placeholder: e.target.value })}
+                  placeholder="e.g. Enter custom monogram or wrist measurement..."
+                />
+              </div>
+            )}
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={opt.required}
+                onChange={(e) => updateOpt(opt.id, { required: e.target.checked })}
+                style={{ accentColor: ADMIN_CHAMPAGNE }}
+              />
+              <span style={{ fontSize: '0.64rem', color: '#F3F1EC' }}>
+                Required — customer must fill/select before adding to bag
+              </span>
+            </label>
+          </div>
+        );
+      })}
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => addOption()}
+          style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem' }}
+        >
+          <Plus size={11} /> Add Customer Option
+        </button>
+        <button
+          type="button"
+          onClick={() => addOption({ name: 'Color', type: 'dropdown', choices: ['Ivory', 'Espresso', 'Sage'], required: true })}
+          style={{ ...btnSecondaryStyle, padding: '6px 10px', fontSize: '0.55rem', opacity: 0.85 }}
+        >
+          + Preset: Color
+        </button>
+        <button
+          type="button"
+          onClick={() => addOption({ name: 'Size', type: 'pills', choices: ['Small', 'Medium', 'Large'], required: true })}
+          style={{ ...btnSecondaryStyle, padding: '6px 10px', fontSize: '0.55rem', opacity: 0.85 }}
+        >
+          + Preset: Size
+        </button>
+      </div>
     </div>
   );
 }

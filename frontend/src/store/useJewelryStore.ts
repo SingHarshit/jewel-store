@@ -27,6 +27,7 @@ import {
 } from '../data/mockUserData';
 import { DEFAULT_CATEGORIES, MOCK_CATALOG, COMMUNITY_DESIGNS } from '../data/mockCatalog';
 import { authApi, categoriesApi, ordersApi, productsApi } from '../services/api';
+import { getPrimaryProductImage } from '../utils/productImages';
 
 export type AuthModalView = 'login' | 'register' | 'forgot-password' | 'magic-otp';
 
@@ -74,7 +75,7 @@ interface JewelryStore {
   cart: CartItem[];
   cartOpen: () => void;
   cartClose: () => void;
-  addToCart: (productId: string, config: JewelryConfig) => void;
+  addToCart: (productId: string, config: JewelryConfig, selectedOptions?: Record<string, string>) => void;
   removeFromCart: (itemId: string) => void;
   updateCartItemQty: (itemId: string, qty: number) => void;
   clearCart: () => void;
@@ -255,9 +256,19 @@ export const useJewelryStore = create<JewelryStore>()(
       setCurrency: (currency) => set({ currency }),
       setActiveAccountTab: (tab) => set({ activeAccountTab: tab }),
 
-      addToCart: (productId, config) => {
+      addToCart: (productId, config, selectedOptions) => {
         const { catalog, categories, pricingRates } = get();
         const product = catalog.find((p) => p.id === productId || p.slug === productId);
+        const cleanedOptions: Record<string, string> = {};
+        if (selectedOptions) {
+          for (const [k, v] of Object.entries(selectedOptions)) {
+            const key = k.trim();
+            const val = String(v ?? '').trim();
+            if (key && val) cleanedOptions[key] = val;
+          }
+        }
+        const hasSelectedOptions = Object.keys(cleanedOptions).length > 0;
+
         if (!product) {
           // Support special items like 'sizing-kit'
           const sku = encodeSkuFromConfig(config);
@@ -267,6 +278,7 @@ export const useJewelryStore = create<JewelryStore>()(
             productName: productId === 'sizing-kit' ? 'Heliora Ring Sizing Kit' : productId,
             isConfigurable: false,
             config,
+            ...(hasSelectedOptions ? { selectedOptions: cleanedOptions } : {}),
             sku,
             priceUSD: productId === 'sizing-kit' ? 19 : 0,
             quantity: config.quantity || 1,
@@ -303,9 +315,10 @@ export const useJewelryStore = create<JewelryStore>()(
           productId: product.id,
           productName: product.name,
           productSlug: product.slug,
-          imageUrl: product.studioImageUrl ?? undefined,
+          imageUrl: getPrimaryProductImage(product),
           isConfigurable,
           config,
+          ...(hasSelectedOptions ? { selectedOptions: cleanedOptions } : {}),
           sku,
           priceUSD,
           quantity: config.quantity || 1,

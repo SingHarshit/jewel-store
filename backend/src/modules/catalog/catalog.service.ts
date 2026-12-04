@@ -92,7 +92,7 @@ export const catalogService = {
       prisma.baseProduct.findMany({
         where,
         include: { categoryRef: true },
-        take: filters?.limit ?? 50,
+        take: filters?.limit ?? 200,
         skip: filters?.offset ?? 0,
         orderBy
       }),

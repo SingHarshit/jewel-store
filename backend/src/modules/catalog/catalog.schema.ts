@@ -8,6 +8,6 @@ export const productFilterSchema = z.object({
   cut: z.string().optional(),
   setting: z.string().optional(),
   sort: z.enum(['featured', 'price-asc', 'price-desc', 'new']).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  limit: z.coerce.number().int().min(1).max(500).optional().default(200),
   offset: z.coerce.number().int().min(0).optional().default(0)
 });

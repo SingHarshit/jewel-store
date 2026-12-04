@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useJewelryStore } from '../../store/useJewelryStore';
 import { decodeSkuToConfig, CUT_LABELS, STONE_LABELS, METAL_COLOR_LABELS, CATEGORY_LABELS } from '../../utils/skuEngine';
 import { formatPrice } from '../../utils/pricingEngine';
+import { getPrimaryProductImage } from '../../utils/productImages';
+import ProductImage from '../common/ProductImage';
 import type { JewelryProduct } from '../../types/jewelry';
 
 export default function SearchDrawer() {
@@ -31,6 +33,10 @@ export default function SearchDrawer() {
     const filtered = activeProducts.filter((p) => {
       const catObj = categories.find((c) => c.id === p.categoryId || c.code === p.category);
       const specValues = p.specifications ? Object.values(p.specifications) : [];
+      const optionTokens = (p.customOptions ?? []).flatMap((opt) => [
+        opt.name,
+        ...(opt.choices ?? []),
+      ]);
 
       const haystack = [
         p.name,
@@ -46,6 +52,7 @@ export default function SearchDrawer() {
         ...(p.availableMetalColors ?? []),
         ...(p.availableCuts ?? []),
         ...specValues,
+        ...optionTokens,
       ].join(' ').toLowerCase();
 
       if (skuDecoded && skuDecoded.category) {
@@ -162,9 +169,12 @@ export default function SearchDrawer() {
                             className="w-12 h-12 flex-shrink-0 overflow-hidden"
                             style={{ backgroundColor: product.imagePlaceholderColor + '30', border: '1px solid var(--color-hairline)' }}
                           >
-                            {product.studioImageUrl && (
-                              <img src={product.studioImageUrl} alt={product.name} className="w-full h-full object-cover" />
-                            )}
+                            <ProductImage
+                              src={getPrimaryProductImage(product)}
+                              alt={product.name}
+                              className="w-full h-full object-cover"
+                              fallback={null}
+                            />
                           </div>
                           <div className="flex-1 min-w-0">
                             <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontSize: '1rem', fontWeight: 300 }}>
