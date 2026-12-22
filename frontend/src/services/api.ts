@@ -51,12 +51,48 @@ declare global {
   }
 }
 
+export const AUTH_EXPIRED_EVENT = 'heirest:auth-expired';
+
+const AUTH_SUBMIT_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/oauth/',
+  '/auth/demo/',
+  '/auth/magic-link',
+  '/auth/config',
+];
+
+export function isMockToken(token: string | null | undefined): boolean {
+  return Boolean(token && token.startsWith('mock-jwt-'));
+}
+
 // ── Auto-attach Bearer token ─────────────────────────────────
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem('heirest-token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+// ── Handle 401 Invalid / Expired Token globally ──────────────
+client.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const requestUrl = String(error?.config?.url ?? '');
+    const isAuthSubmit = AUTH_SUBMIT_PATHS.some((p) => requestUrl.includes(p));
+
+    if (status === 401 && !isAuthSubmit) {
+      const hadToken = Boolean(localStorage.getItem('heirest-token'));
+      localStorage.removeItem('heirest-token');
+      localStorage.removeItem('heirest-auth-user');
+      if (hadToken && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
 
 // ---------------------------------------------------------------
 // Fallback-aware API wrapper
@@ -242,11 +278,27 @@ export const authApi = {
       })()
     ),
 
+  /** GET /auth/config — public auth configuration (never exposes secrets) */
+  getConfig: async (): Promise<{ googleClientId: string | null }> => {
+    try {
+      const res = await client.get<{ googleClientId: string | null }>('/auth/config');
+      return { googleClientId: res.data?.googleClientId || null };
+    } catch {
+      return { googleClientId: null };
+    }
+  },
+
   /** Sign in with a real Google Identity Services credential. */
   loginWithGoogle: async (): Promise<AuthResponse> => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    let clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
     if (!clientId) {
-      throw new Error('Google sign-in is not configured. Set VITE_GOOGLE_CLIENT_ID.');
+      const cfg = await authApi.getConfig();
+      clientId = cfg.googleClientId?.trim() || '';
+    }
+    if (!clientId) {
+      throw new Error(
+        'Google sign-in is not configured on the server. Set GOOGLE_CLIENT_ID (backend) or VITE_GOOGLE_CLIENT_ID (frontend build).'
+      );
     }
 
     if (!window.google) {

@@ -105,6 +105,13 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       const res = await request(app).get('/api/v1/auth/me');
       expect(res.status).toBe(401);
     });
+
+    it('GET /auth/config returns public Google client ID without exposing secrets', async () => {
+      const res = await request(app).get('/api/v1/auth/config');
+      expect(res.status).toBe(200);
+      expect(res.body.googleClientId).toBeDefined();
+      expect(res.body.googleClientSecret).toBeUndefined();
+    });
   });
 
   // ── 3. RBAC Security Middleware ─────────────────────────────

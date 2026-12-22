@@ -1,7 +1,13 @@
+import { env } from '../../config/env.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { authService } from './auth.service.js';
 
 export const authController = {
+  config: asyncHandler(async (_req, res) => {
+    res.status(200).json({
+      googleClientId: env.GOOGLE_CLIENT_ID || null
+    });
+  }),
   register: asyncHandler(async (req, res) => {
     const result = await authService.register(req.body);
     res.status(201).json(result);

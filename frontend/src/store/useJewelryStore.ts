@@ -26,7 +26,7 @@ import {
   MOCK_USER_PROFILE,
 } from '../data/mockUserData';
 import { DEFAULT_CATEGORIES, MOCK_CATALOG, COMMUNITY_DESIGNS } from '../data/mockCatalog';
-import { authApi, categoriesApi, cmsApi, ordersApi, productsApi } from '../services/api';
+import { authApi, categoriesApi, cmsApi, isMockToken, ordersApi, productsApi } from '../services/api';
 import { getPrimaryProductImage } from '../utils/productImages';
 
 function normalizeCartQty(val: unknown): number {
@@ -79,7 +79,10 @@ interface JewelryStore {
   /** Sign out and clear session */
   signOut: () => void;
 
-  /** Hydrate auth from localStorage on app start */
+  /** Clear an expired/invalid session and prompt login */
+  expireSession: (openModal?: boolean) => void;
+
+  /** Hydrate auth from localStorage on app start and verify token */
   hydrateAuth: () => void;
 
   // ── Cart ──────────────────────────────────────────────────────
@@ -244,17 +247,52 @@ export const useJewelryStore = create<JewelryStore>()(
         });
       },
 
+      expireSession: (openModal = true) => {
+        const wasAuthenticated = get().isAuthenticated || Boolean(get().token);
+        localStorage.removeItem('heirest-token');
+        localStorage.removeItem('heirest-auth-user');
+        set({
+          authUser: null,
+          token: null,
+          isAuthenticated: false,
+          ...(openModal && wasAuthenticated ? { authModalOpen: true, authModalView: 'login' as const } : {}),
+        });
+      },
+
       hydrateAuth: () => {
         const storedToken = localStorage.getItem('heirest-token');
         const storedUser = localStorage.getItem('heirest-auth-user');
-        if (storedToken && storedUser) {
-          try {
-            const user: User = JSON.parse(storedUser);
-            set({ authUser: user, token: storedToken, isAuthenticated: true });
-          } catch {
+        if (!storedToken || !storedUser || isMockToken(storedToken)) {
+          if (storedToken || storedUser) {
             localStorage.removeItem('heirest-token');
             localStorage.removeItem('heirest-auth-user');
           }
+          set({ authUser: null, token: null, isAuthenticated: false });
+          return;
+        }
+        try {
+          const user: User = JSON.parse(storedUser);
+          set({ authUser: user, token: storedToken, isAuthenticated: true });
+          // Verify token against backend so stale/expired JWTs are cleared right away
+          void authApi
+            .me()
+            .then((freshUser) => {
+              if (freshUser) {
+                localStorage.setItem('heirest-auth-user', JSON.stringify(freshUser));
+                set({ authUser: freshUser, isAuthenticated: true });
+              }
+            })
+            .catch((err: any) => {
+              if (err?.response?.status === 401) {
+                localStorage.removeItem('heirest-token');
+                localStorage.removeItem('heirest-auth-user');
+                set({ authUser: null, token: null, isAuthenticated: false });
+              }
+            });
+        } catch {
+          localStorage.removeItem('heirest-token');
+          localStorage.removeItem('heirest-auth-user');
+          set({ authUser: null, token: null, isAuthenticated: false });
         }
       },
 
@@ -503,12 +541,18 @@ export const useJewelryStore = create<JewelryStore>()(
       },
 
       fetchOrders: async () => {
+        const token = get().token || localStorage.getItem('heirest-token');
+        if (!token || isMockToken(token)) return;
         try {
           const remoteOrders = await ordersApi.getAll();
           if (remoteOrders && remoteOrders.length > 0) {
             set({ orders: remoteOrders });
           }
-        } catch (err) {
+        } catch (err: any) {
+          if (err?.response?.status === 401) {
+            get().expireSession(true);
+            return;
+          }
           console.warn('Could not sync remote orders:', err);
         }
       },

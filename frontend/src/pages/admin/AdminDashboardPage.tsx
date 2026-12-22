@@ -176,9 +176,10 @@ function extractErrorMsg(err: any, fallback: string): string {
 // Main Admin Dashboard
 // ─────────────────────────────────────────────────────────────
 export default function AdminDashboardPage() {
-  const { authUser, adminSetCategories, adminSetCatalog, fetchOrders } = useJewelryStore();
+  const { authUser, token, expireSession, adminSetCategories, adminSetCatalog, fetchOrders } = useJewelryStore();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Read ?tab= from URL on mount and sync live admin data from backend
   useEffect(() => {
@@ -188,17 +189,26 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (!token) return;
     let mounted = true;
+    setSyncError(null);
     Promise.all([adminApi.getCategories(), adminApi.getProducts()])
       .then(([cats, prods]) => {
         if (!mounted) return;
         if (Array.isArray(cats)) adminSetCategories(cats);
         if (Array.isArray(prods)) adminSetCatalog(prods);
       })
-      .catch(() => { /* fallback state stays */ });
+      .catch((err) => {
+        if (!mounted) return;
+        if (err?.response?.status === 401) {
+          expireSession(true);
+          return;
+        }
+        setSyncError(extractErrorMsg(err, 'Could not load live catalog data from server.'));
+      });
     void fetchOrders();
     return () => { mounted = false; };
-  }, [adminSetCategories, adminSetCatalog, fetchOrders]);
+  }, [token, expireSession, adminSetCategories, adminSetCatalog, fetchOrders]);
 
   const selectTab = (tab: AdminTab) => {
     setActiveTab(tab);
@@ -285,6 +295,20 @@ export default function AdminDashboardPage() {
 
       {/* ── Main Content ── */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
+        {syncError && (
+          <div
+            className="mb-5 p-4 flex items-center justify-between gap-3"
+            style={{ backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.72rem' }}
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle size={16} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+              <span>{syncError}</span>
+            </div>
+            <button onClick={() => setSyncError(null)} style={{ background: 'none', border: 'none', color: ADMIN_STONE, cursor: 'pointer' }}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
