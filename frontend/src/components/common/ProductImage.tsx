@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { resolveImageUrl } from '../../utils/productImages';
 
 interface ProductImageProps {
   src?: string | null;
@@ -14,7 +15,7 @@ export default function ProductImage({
   fallback,
 }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const trimmed = src?.trim() ?? '';
+  const trimmed = resolveImageUrl(src);
 
   if (!trimmed || failedSrc === trimmed) {
     return <>{fallback}</>;

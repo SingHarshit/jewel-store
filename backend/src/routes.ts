@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from './config/db.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { adminService } from './modules/admin/admin.service.js';
+import { adminUploadsController } from './modules/admin/admin.uploads.controller.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { catalogRoutes } from './modules/catalog/catalog.routes.js';
 import { configuratorRoutes } from './modules/configurator/configurator.routes.js';
@@ -35,6 +36,9 @@ routes.get(
     res.status(200).json(cms);
   })
 );
+
+// ── Public Uploaded Images ───────────────────────────────────
+routes.get('/uploads/:id', adminUploadsController.getById);
 
 // ── Mount All Feature Routes ─────────────────────────────────
 routes.use('/auth', authRoutes);

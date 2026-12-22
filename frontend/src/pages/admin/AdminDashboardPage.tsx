@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, Package, TrendingUp, Inbox, Globe, FolderTree,
@@ -6,12 +6,12 @@ import {
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
   ChevronUp, ChevronDown, ListChecks,
-  Shield, Truck, FlaskConical, Award, ImageIcon, Settings, Eye,
+  Shield, Truck, FlaskConical, Award, ImageIcon, Settings, Eye, Upload,
   BarChart3, Users, Star, CreditCard, Menu,
 } from 'lucide-react';
 import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
 import { adminApi } from '../../services/api';
-import { getPrimaryProductImage, getProductGalleryUrls, inspectImageUrl } from '../../utils/productImages';
+import { getPrimaryProductImage, getProductGalleryUrls, inspectImageUrl, resolveImageUrl } from '../../utils/productImages';
 import type {
   Category,
   AdminCategoryInput,
@@ -885,7 +885,7 @@ function CategoryFormDrawer({
           </div>
 
           <ImageUrlFieldWithPreview
-            label="Category Image URL (optional — HTTPS / Cloudinary URL)"
+            label="Category Image (optional — Upload a file or paste URL)"
             value={imageUrl}
             onChange={setImageUrl}
             placeholder="https://res.cloudinary.com/.../image/upload/..."
@@ -1669,7 +1669,7 @@ function ProductFormDrawer({
             ))}
 
             <p style={{ fontSize: '0.58rem', color: ADMIN_STONE, lineHeight: 1.5 }}>
-              Paste direct HTTPS image URLs (e.g. from your Cloudinary Media Library on <code style={{ color: ADMIN_CHAMPAGNE }}>res.cloudinary.com</code>). Add multiple URLs to show a Flipkart-style thumbnail gallery on the product page. Pasting a URL links an already-hosted image; it does not upload a local file to Cloudinary.
+              Click <strong style={{ color: ADMIN_CHAMPAGNE }}>Upload Image</strong> to add a photo directly from your computer (PNG, JPG, WebP, GIF up to 5 MB), or paste a direct HTTPS image URL (e.g. from <code style={{ color: ADMIN_CHAMPAGNE }}>res.cloudinary.com</code>). Add multiple images to show a thumbnail gallery on the product page.
             </p>
           </div>
         </FormSection>
@@ -2294,22 +2294,56 @@ function OrderPipelineManager() {
 function StorefrontCmsManager() {
   const { cmsSettings, adminUpdateCmsSettings, communityDesigns, adminApproveCommunityDesign, adminFeatureCommunityDesign, adminRemoveCommunityDesign } = useJewelryStore();
   const [draft, setDraft] = useState({ ...cmsSettings });
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft({ ...cmsSettings });
+  }, [cmsSettings]);
 
   const handleSave = async () => {
-    adminUpdateCmsSettings(draft);
-    await adminApi.updateCmsSettings(draft);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const heroCheck = inspectImageUrl(draft.heroMediaUrl || '');
+      if (draft.heroMediaUrl?.trim() && !heroCheck.validFormat) {
+        setSaveError(heroCheck.error || 'Please provide a valid hero image URL or upload an image file.');
+        return;
+      }
+      const updated = await adminApi.updateCmsSettings(draft);
+      adminUpdateCmsSettings(updated ?? draft);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setSaveError(extractErrorMsg(err, 'Failed to save CMS settings.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div>
       <PageHeader title="Storefront CMS" subtitle="Control the homepage, announcement bar, and community carousel in real-time">
-        <button style={btnPrimaryStyle} onClick={handleSave}>
-          {saved ? <><CheckCircle size={13} /> Saved!</> : <><Save size={13} /> Save CMS Settings</>}
+        <button style={btnPrimaryStyle} disabled={saving} onClick={handleSave}>
+          {saving ? 'Saving...' : saved ? <><CheckCircle size={13} /> Saved!</> : <><Save size={13} /> Save CMS Settings</>}
         </button>
       </PageHeader>
+
+      {saveError && (
+        <div
+          className="mb-5 p-4 flex items-center justify-between gap-3"
+          style={{ backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.72rem' }}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+            <span>{saveError}</span>
+          </div>
+          <button onClick={() => setSaveError(null)} style={{ background: 'none', border: 'none', color: ADMIN_STONE, cursor: 'pointer' }}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         {/* Announcement Bar */}
@@ -2368,20 +2402,53 @@ function StorefrontCmsManager() {
                 placeholder="Made with Art, Worn with Grace."
               />
             </FormField>
-            <FormField label="Hero Image / Video URL">
-              <input
-                style={inputStyle}
-                value={draft.heroMediaUrl}
-                onChange={(e) => setDraft((d) => ({ ...d, heroMediaUrl: e.target.value }))}
-                placeholder="https://cdn.heliora.com/hero-2026.mp4"
-              />
-            </FormField>
-            <div style={{ backgroundColor: '#0D0C0B', border: `1px solid ${ADMIN_BORDER}`, padding: '32px 24px', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
-              <div style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: '#F3F1EC', fontWeight: 300, lineHeight: 1.1, whiteSpace: 'pre-line' }}>
-                {draft.heroHeadline || 'Helioraelan'}
+            <ImageUrlFieldWithPreview
+              label="Homepage Hero Image (Upload a file or paste an Image / Video URL)"
+              value={draft.heroMediaUrl}
+              onChange={(nextVal) => setDraft((d) => ({ ...d, heroMediaUrl: nextVal }))}
+              placeholder="https://... or click Upload Image"
+            />
+            <div
+              className="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-6 items-center"
+              style={{ backgroundColor: '#0D0C0B', border: `1px solid ${ADMIN_BORDER}`, padding: '24px' }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
+                <div style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
+                  Live Hero Preview
+                </div>
+                <div style={{ fontFamily: 'var(--font-serif)', fontSize: '2.2rem', color: '#F3F1EC', fontWeight: 300, lineHeight: 1.1, whiteSpace: 'pre-line' }}>
+                  {draft.heroHeadline || 'Helioraelan'}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: ADMIN_STONE, maxWidth: 400, lineHeight: 1.6 }}>
+                  {draft.heroSubheadline || 'Made with Art, Worn with Grace.'}
+                </div>
               </div>
-              <div style={{ fontSize: '0.78rem', color: ADMIN_STONE, maxWidth: 400, lineHeight: 1.6 }}>
-                {draft.heroSubheadline}
+              <div
+                className="w-full aspect-square flex items-center justify-center overflow-hidden"
+                style={{ border: `1px solid rgba(197,168,128,0.28)`, backgroundColor: 'rgba(197,168,128,0.05)' }}
+              >
+                {draft.heroMediaUrl?.trim() ? (
+                  /\.(mp4|webm|ogg)(\?.*)?$/i.test(draft.heroMediaUrl.trim()) ? (
+                    <video
+                      src={resolveImageUrl(draft.heroMediaUrl)}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={resolveImageUrl(draft.heroMediaUrl)}
+                      alt={draft.heroHeadline || 'Hero preview'}
+                      className="w-full h-full object-cover"
+                    />
+                  )
+                ) : (
+                  <div className="text-center px-4" style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>
+                    Default Heliora ring visual (upload an image to replace)
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -2588,7 +2655,7 @@ function Overlay({ children, onClose }: { children: React.ReactNode; onClose: ()
 
 function AdminProductThumb({ product }: { product: JewelryProduct }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const imgUrl = getPrimaryProductImage(product);
+  const imgUrl = resolveImageUrl(getPrimaryProductImage(product));
 
   return (
     <div
@@ -2626,31 +2693,75 @@ function ImageUrlFieldWithPreview({
   onChange: (val: string) => void;
   placeholder: string;
 }) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const trimmed = value.trim();
+  const displayUrl = resolveImageUrl(trimmed);
+  const isVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(displayUrl);
   const check = inspectImageUrl(trimmed);
   const [statusForUrl, setStatusForUrl] = useState<{ url: string; status: 'loaded' | 'error' } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const imgState: 'idle' | 'loading' | 'loaded' | 'error' =
-    !trimmed || !check.validFormat
+    !trimmed || !check.validFormat || isVideo
       ? 'idle'
-      : statusForUrl?.url === trimmed
+      : statusForUrl?.url === displayUrl
         ? statusForUrl.status
         : 'loading';
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const uploaded = await adminApi.uploadImage(file);
+      onChange(uploaded.url);
+    } catch (err) {
+      setUploadError(extractErrorMsg(err, 'Failed to upload image.'));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div>
       <label style={labelStyle}>{label}</label>
-      <div className="flex gap-2 items-center">
+      <div className="flex flex-wrap gap-2 items-center">
         <input
-          style={{ ...inputStyle, flex: 1 }}
+          style={{ ...inputStyle, flex: 1, minWidth: 180 }}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            setUploadError(null);
+            onChange(e.target.value);
+          }}
           placeholder={placeholder}
         />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="hidden"
+          onChange={handleFileSelected}
+        />
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => fileInputRef.current?.click()}
+          style={{ ...btnPrimaryStyle, padding: '7px 12px', fontSize: '0.58rem' }}
+          title="Upload image from computer"
+        >
+          <Upload size={11} />
+          {uploading ? 'Uploading...' : 'Upload Image'}
+        </button>
         {trimmed && (
           <button
             type="button"
-            onClick={() => onChange('')}
+            onClick={() => {
+              setUploadError(null);
+              onChange('');
+            }}
             style={{ ...btnSecondaryStyle, padding: '7px 10px', fontSize: '0.58rem' }}
             title="Clear image URL"
           >
@@ -2658,6 +2769,13 @@ function ImageUrlFieldWithPreview({
           </button>
         )}
       </div>
+
+      {uploadError && (
+        <div className="mt-2 flex items-center gap-1.5" style={{ fontSize: '0.62rem', color: ADMIN_DANGER }}>
+          <AlertCircle size={12} />
+          <span>{uploadError}</span>
+        </div>
+      )}
 
       {!check.validFormat && check.error && (
         <div className="mt-2 flex items-center gap-1.5" style={{ fontSize: '0.62rem', color: ADMIN_DANGER }}>
@@ -2673,7 +2791,7 @@ function ImageUrlFieldWithPreview({
         </div>
       )}
 
-      {trimmed && check.validFormat && (
+      {trimmed && check.validFormat && !isVideo && (
         <div
           className="mt-2 p-2.5 flex items-center gap-3"
           style={{
@@ -2690,10 +2808,10 @@ function ImageUrlFieldWithPreview({
               <AlertCircle size={20} style={{ color: ADMIN_DANGER }} />
             ) : (
               <img
-                src={trimmed}
+                src={displayUrl}
                 alt="Preview"
-                onLoad={() => setStatusForUrl({ url: trimmed, status: 'loaded' })}
-                onError={() => setStatusForUrl({ url: trimmed, status: 'error' })}
+                onLoad={() => setStatusForUrl({ url: displayUrl, status: 'loaded' })}
+                onError={() => setStatusForUrl({ url: displayUrl, status: 'error' })}
                 className="w-full h-full object-contain bg-white"
               />
             )}
@@ -2709,11 +2827,11 @@ function ImageUrlFieldWithPreview({
             )}
             {imgState === 'error' && (
               <div style={{ fontSize: '0.62rem', color: ADMIN_DANGER, lineHeight: 1.45 }}>
-                Could not load image from this URL. Verify it is a direct, publicly accessible HTTPS image link (e.g. from <code style={{ color: '#F3F1EC' }}>res.cloudinary.com</code>).
+                Could not load image from this URL. Upload an image file or verify it is a direct, publicly accessible HTTPS link.
               </div>
             )}
             <div className="break-all mt-1" style={{ fontSize: '0.56rem', color: ADMIN_STONE }}>
-              {trimmed}
+              {trimmed.startsWith('data:') ? 'Local uploaded image (saved in browser offline mode)' : trimmed}
             </div>
           </div>
         </div>

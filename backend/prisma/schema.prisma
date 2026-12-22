@@ -258,3 +258,14 @@ model StorefrontCms {
 
   @@map("storefront_cms")
 }
+
+model UploadedImage {
+  id        String   @id @default(cuid())
+  filename  String
+  mimeType  String
+  data      Bytes
+  sizeBytes Int
+  createdAt DateTime @default(now())
+
+  @@map("uploaded_images")
+}

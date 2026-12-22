@@ -26,8 +26,19 @@ import {
   MOCK_USER_PROFILE,
 } from '../data/mockUserData';
 import { DEFAULT_CATEGORIES, MOCK_CATALOG, COMMUNITY_DESIGNS } from '../data/mockCatalog';
-import { authApi, categoriesApi, ordersApi, productsApi } from '../services/api';
+import { authApi, categoriesApi, cmsApi, ordersApi, productsApi } from '../services/api';
 import { getPrimaryProductImage } from '../utils/productImages';
+
+function normalizeCartQty(val: unknown): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 1;
+  return Math.max(1, Math.floor(num));
+}
+
+function normalizeCartPrice(val: unknown): number {
+  const num = Number(val);
+  return Number.isFinite(num) ? num : 0;
+}
 
 export type AuthModalView = 'login' | 'register' | 'forgot-password' | 'magic-otp';
 
@@ -148,6 +159,7 @@ interface JewelryStore {
 
   // ── Admin: CMS Settings ───────────────────────────────────────
   cmsSettings: CmsSettings;
+  fetchCmsSettings: () => Promise<void>;
   adminUpdateCmsSettings: (settings: Partial<CmsSettings>) => void;
 
   // ── Admin: Community Curation ─────────────────────────────────
@@ -281,7 +293,7 @@ export const useJewelryStore = create<JewelryStore>()(
             ...(hasSelectedOptions ? { selectedOptions: cleanedOptions } : {}),
             sku,
             priceUSD: productId === 'sizing-kit' ? 19 : 0,
-            quantity: config.quantity || 1,
+            quantity: normalizeCartQty(config.quantity),
             engraving: config.engraving,
             addedAt: new Date().toISOString(),
           };
@@ -320,8 +332,8 @@ export const useJewelryStore = create<JewelryStore>()(
           config,
           ...(hasSelectedOptions ? { selectedOptions: cleanedOptions } : {}),
           sku,
-          priceUSD,
-          quantity: config.quantity || 1,
+          priceUSD: normalizeCartPrice(priceUSD),
+          quantity: normalizeCartQty(config.quantity),
           engraving: config.engraving,
           addedAt: new Date().toISOString(),
         };
@@ -334,7 +346,7 @@ export const useJewelryStore = create<JewelryStore>()(
       updateCartItemQty: (itemId, qty) =>
         set((state) => ({
           cart: state.cart.map((i) =>
-            i.id === itemId ? { ...i, quantity: Math.max(1, qty) } : i
+            i.id === itemId ? { ...i, quantity: normalizeCartQty(qty) } : i
           ),
         })),
 
@@ -342,12 +354,15 @@ export const useJewelryStore = create<JewelryStore>()(
 
       cartTotal: () => {
         const { cart } = get();
-        return cart.reduce((sum, item) => sum + item.priceUSD * item.quantity, 0);
+        return cart.reduce(
+          (sum, item) => sum + normalizeCartPrice(item.priceUSD) * normalizeCartQty(item.quantity),
+          0
+        );
       },
 
       cartCount: () => {
         const { cart } = get();
-        return cart.reduce((sum, item) => sum + item.quantity, 0);
+        return cart.reduce((sum, item) => sum + normalizeCartQty(item.quantity), 0);
       },
 
       // ── Saved Designs ──────────────────────────────────────────
@@ -685,6 +700,29 @@ export const useJewelryStore = create<JewelryStore>()(
       // ── Admin: CMS Settings ─────────────────────────────────────
       cmsSettings: DEFAULT_CMS_SETTINGS,
 
+      fetchCmsSettings: async () => {
+        try {
+          const remote = await cmsApi.get();
+          if (remote) {
+            set({
+              cmsSettings: {
+                announcementBarVisible:
+                  remote.announcementBarVisible ?? DEFAULT_CMS_SETTINGS.announcementBarVisible,
+                announcementBarText:
+                  remote.announcementBarText ?? DEFAULT_CMS_SETTINGS.announcementBarText,
+                sizingKitPrice:
+                  Number(remote.sizingKitPrice) || DEFAULT_CMS_SETTINGS.sizingKitPrice,
+                heroHeadline: remote.heroHeadline ?? DEFAULT_CMS_SETTINGS.heroHeadline,
+                heroSubheadline: remote.heroSubheadline ?? DEFAULT_CMS_SETTINGS.heroSubheadline,
+                heroMediaUrl: remote.heroMediaUrl ?? '',
+              },
+            });
+          }
+        } catch (err) {
+          console.warn('Could not fetch CMS settings:', err);
+        }
+      },
+
       adminUpdateCmsSettings: (settings) =>
         set((state) => ({ cmsSettings: { ...state.cmsSettings, ...settings } })),
 
@@ -721,6 +759,15 @@ export const useJewelryStore = create<JewelryStore>()(
           };
         }
         return persistedState;
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state && Array.isArray(state.cart)) {
+          state.cart = state.cart.map((item) => ({
+            ...item,
+            quantity: normalizeCartQty(item.quantity),
+            priceUSD: normalizeCartPrice(item.priceUSD),
+          }));
+        }
       },
       partialize: (state) => ({
         cart: state.cart,

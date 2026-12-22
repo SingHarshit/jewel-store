@@ -49,6 +49,29 @@ export function getProductGalleryImages(
 }
 
 /**
+ * Resolves a stored image URL for browser rendering.
+ * Relative `/api/v1/uploads/...` paths are prefixed with the API origin during local dev
+ * when VITE_API_URL points to a different host/port.
+ */
+export function resolveImageUrl(rawUrl?: string | null): string {
+  const trimmed = rawUrl?.trim() ?? '';
+  if (!trimmed) return '';
+  if (/^\/api\//i.test(trimmed)) {
+    const apiBase =
+      import.meta.env.VITE_API_URL ||
+      (import.meta.env.DEV ? 'http://localhost:5000/api/v1' : '');
+    if (/^https?:\/\//i.test(apiBase)) {
+      try {
+        return `${new URL(apiBase).origin}${trimmed}`;
+      } catch {
+        return trimmed;
+      }
+    }
+  }
+  return trimmed;
+}
+
+/**
  * Validates an optional image URL string and returns an advisory or error message if problematic.
  */
 export function inspectImageUrl(rawUrl: string): {
@@ -59,10 +82,18 @@ export function inspectImageUrl(rawUrl: string): {
   const trimmed = rawUrl.trim();
   if (!trimmed) return { validFormat: true };
 
+  if (/^\/api\/v1\/uploads\/[a-zA-Z0-9._-]+$/i.test(trimmed)) {
+    return { validFormat: true };
+  }
+
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) {
+    return { validFormat: true };
+  }
+
   if (!/^https?:\/\/.+/i.test(trimmed)) {
     return {
       validFormat: false,
-      error: 'URL must start with https:// (or http://). Pasting a URL links an already-hosted image.',
+      error: 'Upload an image file or enter a URL starting with https:// (or http://).',
     };
   }
 

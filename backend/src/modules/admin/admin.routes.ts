@@ -7,6 +7,7 @@ import { adminCmsController } from './admin.cms.controller.js';
 import { adminOrdersController } from './admin.orders.controller.js';
 import { adminPricingController } from './admin.pricing.controller.js';
 import { adminProductsController } from './admin.products.controller.js';
+import { adminUploadsController } from './admin.uploads.controller.js';
 import {
   createCategorySchema,
   updateCategorySchema,
@@ -47,3 +48,6 @@ adminRoutes.post('/vault/issue', adminOrdersController.issueVaultCertificate);
 adminRoutes.get('/cms', adminCmsController.get);
 adminRoutes.put('/cms', adminCmsController.update);
 adminRoutes.patch('/cms', adminCmsController.update);
+
+// Image Uploads (stored in PostgreSQL)
+adminRoutes.post('/uploads', adminUploadsController.upload);

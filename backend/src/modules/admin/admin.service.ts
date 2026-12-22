@@ -630,11 +630,11 @@ export const adminService = {
         where: { id: cms.id },
         data: {
           ...(data.announcementBarVisible !== undefined ? { announcementBarVisible: data.announcementBarVisible } : {}),
-          ...(data.announcementBarText ? { announcementBarText: data.announcementBarText } : {}),
+          ...(data.announcementBarText !== undefined ? { announcementBarText: data.announcementBarText } : {}),
           ...(data.sizingKitPrice !== undefined ? { sizingKitPrice: Number(data.sizingKitPrice) } : {}),
-          ...(data.heroHeadline ? { heroHeadline: data.heroHeadline } : {}),
-          ...(data.heroSubheadline ? { heroSubheadline: data.heroSubheadline } : {}),
-          ...(data.heroMediaUrl ? { heroMediaUrl: data.heroMediaUrl } : {})
+          ...(data.heroHeadline !== undefined ? { heroHeadline: data.heroHeadline } : {}),
+          ...(data.heroSubheadline !== undefined ? { heroSubheadline: data.heroSubheadline } : {}),
+          ...(data.heroMediaUrl !== undefined ? { heroMediaUrl: data.heroMediaUrl } : {})
         }
       });
     }

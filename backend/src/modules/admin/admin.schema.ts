@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
+const ALLOWED_IMAGE_URL_PATTERN = /^(https?:\/\/.+|\/api\/v1\/uploads\/[a-zA-Z0-9._-]+)$/i;
+
 const imageUrlValueSchema = z
   .string()
   .trim()
   .max(2048, 'Image URL must be 2048 characters or fewer')
   .refine(
-    (val) => /^https?:\/\/.+/i.test(val),
-    'Image URL must be a valid http:// or https:// URL'
+    (val) => ALLOWED_IMAGE_URL_PATTERN.test(val),
+    'Image URL must be a valid http://, https://, or uploaded image path'
   );
 
 const optionalImageUrlSchema = z
@@ -14,8 +16,8 @@ const optionalImageUrlSchema = z
   .trim()
   .max(2048, 'Image URL must be 2048 characters or fewer')
   .refine(
-    (val) => val === '' || /^https?:\/\/.+/i.test(val),
-    'Image URL must be a valid http:// or https:// URL'
+    (val) => val === '' || ALLOWED_IMAGE_URL_PATTERN.test(val),
+    'Image URL must be a valid http://, https://, or uploaded image path'
   )
   .nullable()
   .optional();

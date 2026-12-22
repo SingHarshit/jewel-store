@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, Heart } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { COMMUNITY_DESIGNS, PRESS_QUOTES } from '../data/mockCatalog';
 import { formatPrice } from '../utils/pricingEngine';
-import { getPrimaryProductImage } from '../utils/productImages';
+import { getPrimaryProductImage, resolveImageUrl } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
 import { useJewelryStore } from '../store/useJewelryStore';
 
@@ -42,9 +42,16 @@ const STANDARDS = [
 
 export default function HomePage() {
   const [activeStandard, setActiveStandard] = useState(0);
+  const [heroMediaFailed, setHeroMediaFailed] = useState<string | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
-  const { currency, categories, catalog } = useJewelryStore();
+  const { currency, categories, catalog, cmsSettings } = useJewelryStore();
   const navigate = useNavigate();
+
+  const heroHeadline = cmsSettings.heroHeadline?.trim() || 'Helioraelan';
+  const heroSubheadline = cmsSettings.heroSubheadline?.trim() || 'Made with Art, Worn with Grace.';
+  const heroMediaUrl = resolveImageUrl(cmsSettings.heroMediaUrl);
+  const isHeroVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(heroMediaUrl);
+  const showCustomHeroMedia = Boolean(heroMediaUrl) && heroMediaFailed !== heroMediaUrl;
 
   const activeCategories = categories.filter((c) => c.isActive !== false);
   const activeProducts = catalog.filter((p) => p.isActive !== false);
@@ -76,16 +83,16 @@ export default function HomePage() {
               Heliora · Fine Jewellery &amp; Atelier
             </p>
             <h1
-              className="text-6xl md:text-8xl leading-[0.95] mb-4"
+              className="text-6xl md:text-8xl leading-[0.95] mb-4 whitespace-pre-line"
               style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300, letterSpacing: '-0.03em' }}
             >
-              Helioraelan
+              {heroHeadline}
             </h1>
             <p
               className="text-xl md:text-2xl italic mb-6"
               style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 300 }}
             >
-              Made with Art, Worn with Grace.
+              {heroSubheadline}
             </p>
             <p
               className="text-lg mb-10 max-w-md leading-relaxed"
@@ -136,8 +143,28 @@ export default function HomePage() {
                 <div key={i} className={`absolute ${pos} w-4 h-4`} style={{ borderColor: 'var(--color-champagne)', borderWidth: '1px', borderStyle: 'solid' }} />
               ))}
 
-              {/* Ring SVG */}
-              <svg viewBox="0 0 240 240" className="w-64 h-64">
+              {/* Hero image / video from Admin CMS, falling back to default Ring SVG */}
+              {showCustomHeroMedia ? (
+                isHeroVideo ? (
+                  <video
+                    src={heroMediaUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    onError={() => setHeroMediaFailed(heroMediaUrl)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={heroMediaUrl}
+                    alt={heroHeadline}
+                    onError={() => setHeroMediaFailed(heroMediaUrl)}
+                    className="w-full h-full object-cover"
+                  />
+                )
+              ) : (
+                <svg viewBox="0 0 240 240" className="w-64 h-64">
                 <defs>
                   <radialGradient id="hero-metal" cx="40%" cy="35%">
                     <stop offset="0%" stopColor="#F0D870" />
@@ -177,6 +204,7 @@ export default function HomePage() {
                   );
                 })}
               </svg>
+              )}
             </div>
 
             {/* Floating tag */}
@@ -226,7 +254,7 @@ export default function HomePage() {
               >
                 {cat.imageUrl ? (
                   <img
-                    src={cat.imageUrl}
+                    src={resolveImageUrl(cat.imageUrl)}
                     alt={cat.name}
                     className="absolute inset-0 w-full h-full object-cover opacity-35 group-hover:opacity-50 group-hover:scale-105 transition-all duration-500"
                   />

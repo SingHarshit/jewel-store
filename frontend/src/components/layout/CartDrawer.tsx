@@ -19,7 +19,17 @@ export default function CartDrawer() {
     clearCart, currency, addToCart, checkoutOpen,
   } = useJewelryStore();
 
-  const subtotalUSD = cart.reduce((s, i) => s + i.priceUSD * i.quantity, 0);
+  const getQty = (val: unknown) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(1, Math.floor(n)) : 1;
+  };
+  const getPrice = (val: unknown) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const totalPieces = cart.reduce((s, i) => s + getQty(i.quantity), 0);
+  const subtotalUSD = cart.reduce((s, i) => s + getPrice(i.priceUSD) * getQty(i.quantity), 0);
 
   // Close on Escape
   useEffect(() => {
@@ -75,7 +85,7 @@ export default function CartDrawer() {
                 <h2 className="text-2xl font-light" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)' }}>
                   Your Bag
                 </h2>
-                <p className="section-label mt-0.5">{cart.length} {cart.length === 1 ? 'piece' : 'pieces'}</p>
+                <p className="section-label mt-0.5">{totalPieces} {totalPieces === 1 ? 'piece' : 'pieces'}</p>
               </div>
               <button onClick={cartClose} className="p-2 hover:opacity-60 transition-opacity" aria-label="Close cart">
                 <X size={20} style={{ color: 'var(--color-espresso)' }} />
@@ -174,38 +184,60 @@ export default function CartDrawer() {
                         )}
 
                         {/* Qty + remove */}
-                        <div className="flex items-center justify-between mt-3">
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => updateCartItemQty(item.id, item.quantity - 1)}
-                              className="w-6 h-6 flex items-center justify-center border hover:border-[var(--color-champagne)] transition-colors"
-                              style={{ borderColor: 'var(--color-hairline)' }}
-                              disabled={item.quantity <= 1}
-                            >
-                              <Minus size={10} />
-                            </button>
-                            <span className="text-xs font-mono w-4 text-center">{item.quantity}</span>
-                            <button
-                              onClick={() => updateCartItemQty(item.id, item.quantity + 1)}
-                              className="w-6 h-6 flex items-center justify-center border hover:border-[var(--color-champagne)] transition-colors"
-                              style={{ borderColor: 'var(--color-hairline)' }}
-                            >
-                              <Plus size={10} />
-                            </button>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.9rem', color: 'var(--color-espresso)' }}>
-                              {formatPrice(item.priceUSD * item.quantity, currency)}
-                            </span>
-                            <button
-                              onClick={() => removeFromCart(item.id)}
-                              className="opacity-40 hover:opacity-100 transition-opacity"
-                              aria-label="Remove item"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
+                        {(() => {
+                          const qty = getQty(item.quantity);
+                          const unitPrice = getPrice(item.priceUSD);
+                          return (
+                            <div className="flex items-center justify-between mt-3">
+                              <div className="flex items-center gap-2 relative z-10">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (qty > 1) updateCartItemQty(item.id, qty - 1);
+                                  }}
+                                  className="w-7 h-7 flex-shrink-0 flex items-center justify-center border hover:border-[var(--color-champagne)] transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                                  style={{ borderColor: 'var(--color-hairline)' }}
+                                  disabled={qty <= 1}
+                                  aria-label="Decrease quantity"
+                                >
+                                  <Minus size={12} />
+                                </button>
+                                <span className="text-xs font-mono min-w-[1.5rem] text-center select-none">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updateCartItemQty(item.id, qty + 1);
+                                  }}
+                                  className="w-7 h-7 flex-shrink-0 flex items-center justify-center border hover:border-[var(--color-champagne)] transition-colors cursor-pointer"
+                                  style={{ borderColor: 'var(--color-hairline)' }}
+                                  aria-label="Increase quantity"
+                                >
+                                  <Plus size={12} />
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <span style={{ fontFamily: 'var(--font-sans)', fontSize: '0.9rem', color: 'var(--color-espresso)' }}>
+                                  {formatPrice(unitPrice * qty, currency)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeFromCart(item.id);
+                                  }}
+                                  className="opacity-40 hover:opacity-100 transition-opacity cursor-pointer"
+                                  aria-label="Remove item"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   ))}

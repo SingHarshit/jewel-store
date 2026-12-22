@@ -575,6 +575,17 @@ export const pricingApi = {
 };
 
 // ---------------------------------------------------------------
+// Public Storefront CMS API
+// ---------------------------------------------------------------
+export const cmsApi = {
+  get: (): Promise<CmsSettings | null> =>
+    withFallback(
+      async () => (await client.get<CmsSettings>('/cms')).data,
+      null
+    ),
+};
+
+// ---------------------------------------------------------------
 // ADMIN API — typed REST methods with offline-only fallback
 // ---------------------------------------------------------------
 export const adminApi = {
@@ -657,4 +668,47 @@ export const adminApi = {
       async () => (await client.put<CmsSettings>('/admin/cms', settings)).data,
       settings as CmsSettings
     ),
+
+  /** POST /api/v1/admin/uploads — uploads a local image file to backend storage */
+  uploadImage: async (file: File): Promise<{ url: string; id?: string; filename: string; mimeType: string; sizeBytes: number }> => {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if (!allowed.includes(file.type)) {
+      throw new Error('Please select a PNG, JPG, WebP, or GIF image.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Image must be 5 MB or smaller.');
+    }
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') resolve(reader.result);
+        else reject(new Error('Could not read the selected image file.'));
+      };
+      reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+      reader.readAsDataURL(file);
+    });
+
+    return withFallback(
+      async () => {
+        const res = await client.post<{
+          url: string;
+          id: string;
+          filename: string;
+          mimeType: string;
+          sizeBytes: number;
+        }>('/admin/uploads', {
+          dataUrl,
+          filename: file.name,
+        }, { timeout: 30000 });
+        return res.data;
+      },
+      () => ({
+        url: dataUrl,
+        filename: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+      })
+    );
+  },
 };

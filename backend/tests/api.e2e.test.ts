@@ -664,4 +664,65 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
       expect(delCatRes.status).toBe(200);
     });
   });
+
+  // ── 10. Admin Image Uploads & CMS Hero Media ────────────────
+  describe('Admin Image Upload & CMS Hero Image', () => {
+    const tinyPngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    let uploadedId = '';
+    let uploadedUrl = '';
+
+    it('blocks non-admin from uploading images with 403', async () => {
+      const res = await request(app)
+        .post('/api/v1/admin/uploads')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({ dataUrl: tinyPngDataUrl, filename: 'pixel.png' });
+      expect(res.status).toBe(403);
+    });
+
+    it('allows admin to upload an image and serves it publicly', async () => {
+      const uploadRes = await request(app)
+        .post('/api/v1/admin/uploads')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ dataUrl: tinyPngDataUrl, filename: 'hero-pixel.png' });
+      expect(uploadRes.status).toBe(201);
+      expect(uploadRes.body.id).toBeTruthy();
+      expect(uploadRes.body.url).toBe(`/api/v1/uploads/${uploadRes.body.id}`);
+      uploadedId = uploadRes.body.id;
+      uploadedUrl = uploadRes.body.url;
+
+      const getRes = await request(app).get(uploadedUrl);
+      expect(getRes.status).toBe(200);
+      expect(getRes.headers['content-type']).toContain('image/png');
+    });
+
+    it('persists and clears heroMediaUrl in Storefront CMS', async () => {
+      const prevCms = await request(app).get('/api/v1/cms');
+      expect(prevCms.status).toBe(200);
+      const originalHeroUrl = prevCms.body.heroMediaUrl;
+
+      const setRes = await request(app)
+        .put('/api/v1/admin/cms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ heroMediaUrl: uploadedUrl });
+      expect(setRes.status).toBe(200);
+      expect(setRes.body.heroMediaUrl).toBe(uploadedUrl);
+
+      const clearRes = await request(app)
+        .put('/api/v1/admin/cms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ heroMediaUrl: '' });
+      expect(clearRes.status).toBe(200);
+      expect(clearRes.body.heroMediaUrl).toBe('');
+
+      // Restore previous heroMediaUrl and clean up uploaded image
+      await request(app)
+        .put('/api/v1/admin/cms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ heroMediaUrl: originalHeroUrl });
+      if (uploadedId) {
+        await prisma.uploadedImage.delete({ where: { id: uploadedId } }).catch(() => {});
+      }
+    });
+  });
 });

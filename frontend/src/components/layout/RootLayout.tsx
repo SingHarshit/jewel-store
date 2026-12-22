@@ -10,14 +10,15 @@ import Footer from './Footer';
 import { useJewelryStore } from '../../store/useJewelryStore';
 
 export default function RootLayout() {
-  const { hydrateAuth, fetchCategories, fetchCatalog } = useJewelryStore();
+  const { hydrateAuth, fetchCategories, fetchCatalog, fetchCmsSettings } = useJewelryStore();
 
-  // Re-hydrate auth and load live categories & catalog on app load
+  // Re-hydrate auth and load live categories, catalog & CMS settings on app load
   useEffect(() => {
     hydrateAuth();
     void fetchCategories();
     void fetchCatalog();
-  }, [hydrateAuth, fetchCategories, fetchCatalog]);
+    void fetchCmsSettings();
+  }, [hydrateAuth, fetchCategories, fetchCatalog, fetchCmsSettings]);
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--color-alabaster)' }}>
