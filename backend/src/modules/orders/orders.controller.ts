@@ -18,6 +18,12 @@ export const ordersController = {
   }),
 
   checkout: asyncHandler(async (req, res) => {
+    if (req.user?.role === 'admin') {
+      throw new ApiError(
+        403,
+        'Admin accounts cannot place customer orders. Please sign in with a customer account to purchase.'
+      );
+    }
     const order = await ordersService.checkout(req.user!.id, req.body);
     res.status(201).json(order);
   }),

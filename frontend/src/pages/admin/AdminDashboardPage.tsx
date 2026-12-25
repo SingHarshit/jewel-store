@@ -5,8 +5,8 @@ import {
   Plus, Edit3, Trash2, Copy, ToggleLeft, ToggleRight,
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
-  ChevronUp, ChevronDown, ListChecks,
-  Shield, Truck, FlaskConical, Award, ImageIcon, Settings, Eye, Upload,
+  ChevronUp, ChevronDown, ListChecks, Mail, RefreshCw, MapPin, Phone,
+  Shield, Truck, FlaskConical, Settings, Eye, Upload,
   BarChart3, Users, Star, CreditCard, Menu,
 } from 'lucide-react';
 import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
@@ -14,6 +14,7 @@ import { adminApi } from '../../services/api';
 import { getPrimaryProductImage, getProductGalleryUrls, inspectImageUrl, resolveImageUrl } from '../../utils/productImages';
 import type {
   Category,
+  Order,
   AdminCategoryInput,
   JewelryProduct,
   ProductOption,
@@ -201,10 +202,28 @@ async function dataUrlToFile(dataUrl: string, index: number): Promise<File> {
 // Main Admin Dashboard
 // ─────────────────────────────────────────────────────────────
 export default function AdminDashboardPage() {
-  const { token, expireSession, adminSetCategories, adminSetCatalog, fetchOrders } = useJewelryStore();
+  const { token, expireSession, adminSetCategories, adminSetCatalog } = useJewelryStore();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+
+  const loadAdminOrders = async () => {
+    setOrdersLoading(true);
+    try {
+      const list = await adminApi.getOrders();
+      setAdminOrders(Array.isArray(list) ? list : []);
+    } catch (err: any) {
+      if (err?.response?.status === 401) {
+        expireSession(true);
+        return;
+      }
+      setSyncError(extractErrorMsg(err, 'Could not load orders from server.'));
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
 
   // Read ?tab= from URL on mount and sync live admin data from backend
   useEffect(() => {
@@ -217,11 +236,12 @@ export default function AdminDashboardPage() {
     if (!token) return;
     let mounted = true;
     setSyncError(null);
-    Promise.all([adminApi.getCategories(), adminApi.getProducts()])
-      .then(([cats, prods]) => {
+    Promise.all([adminApi.getCategories(), adminApi.getProducts(), adminApi.getOrders()])
+      .then(([cats, prods, ords]) => {
         if (!mounted) return;
         if (Array.isArray(cats)) adminSetCategories(cats);
         if (Array.isArray(prods)) adminSetCatalog(prods);
+        if (Array.isArray(ords)) setAdminOrders(ords);
       })
       .catch((err) => {
         if (!mounted) return;
@@ -229,11 +249,10 @@ export default function AdminDashboardPage() {
           expireSession(true);
           return;
         }
-        setSyncError(extractErrorMsg(err, 'Could not load live catalog data from server.'));
+        setSyncError(extractErrorMsg(err, 'Could not load live store data from server.'));
       });
-    void fetchOrders();
     return () => { mounted = false; };
-  }, [token, expireSession, adminSetCategories, adminSetCatalog, fetchOrders]);
+  }, [token, expireSession, adminSetCategories, adminSetCatalog]);
 
   const selectTab = (tab: AdminTab) => {
     setActiveTab(tab);
@@ -342,11 +361,22 @@ export default function AdminDashboardPage() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
           >
-            {activeTab === 'overview' && <OverviewModule onTabChange={selectTab} />}
+            {activeTab === 'overview' && <OverviewModule orders={adminOrders} onTabChange={selectTab} />}
             {activeTab === 'categories' && <CategoryManager />}
             {activeTab === 'catalog' && <CatalogManager onManageCategories={() => selectTab('categories')} />}
             {activeTab === 'pricing' && <PricingMatrixManager />}
-            {activeTab === 'orders' && <OrderPipelineManager />}
+            {activeTab === 'orders' && (
+              <OrderPipelineManager
+                orders={adminOrders}
+                loading={ordersLoading}
+                onRefresh={loadAdminOrders}
+                onOrderUpdated={(updated) =>
+                  setAdminOrders((prev) =>
+                    prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o))
+                  )
+                }
+              />
+            )}
             {activeTab === 'cms' && <StorefrontCmsManager />}
           </motion.div>
         </AnimatePresence>
@@ -358,12 +388,20 @@ export default function AdminDashboardPage() {
 // ─────────────────────────────────────────────────────────────
 // Module 1: Executive Overview
 // ─────────────────────────────────────────────────────────────
-function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void }) {
-  const { orders, catalog, categories } = useJewelryStore();
+function OverviewModule({
+  orders,
+  onTabChange,
+}: {
+  orders: Order[];
+  onTabChange: (tab: AdminTab) => void;
+}) {
+  const { catalog, categories } = useJewelryStore();
 
-  const totalRevenue = orders.reduce((s, o) => s + o.totalUSD, 0);
+  const totalRevenue = orders
+    .filter((o) => o.paymentStatus === 'CAPTURED')
+    .reduce((s, o) => s + Number(o.totalUSD ?? o.totalAmount ?? 0), 0);
   const activeOrders = orders.filter(
-    (o) => o.currentStage !== 'dispatched' && o.currentStage !== 'specs_locked'
+    (o) => o.orderStatus !== 'CANCELLED' && o.orderStatus !== 'COMPLETED'
   ).length;
 
   const kpis = [
@@ -2074,136 +2112,384 @@ function PricingMatrixManager() {
 // ─────────────────────────────────────────────────────────────
 // Module 5: Order Pipeline Manager
 // ─────────────────────────────────────────────────────────────
-function OrderPipelineManager() {
-  const {
-    orders,
-    adminAdvanceOrderStage,
-    adminAttachCadRender,
-    adminIssueCertificate,
-    cancelOrder,
-    refundOrder,
-  } = useJewelryStore();
+function OrderPipelineManager({
+  orders,
+  loading,
+  onRefresh,
+  onOrderUpdated,
+}: {
+  orders: Order[];
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+  onOrderUpdated: (updated: Partial<Order> & { id: string }) => void;
+}) {
+  const { cancelOrder, refundOrder } = useJewelryStore();
   const [selectedOrder, setSelectedOrder] = useState<string | null>(orders[0]?.id ?? null);
-  const [cadUrl, setCadUrl] = useState('');
-  const [jewellersNote, setJewellersNote] = useState('');
-  const [certIssued, setCertIssued] = useState<Set<string>>(new Set());
+  const [trackingDraft, setTrackingDraft] = useState('');
   const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [emailStatus, setEmailStatus] = useState<{
+    configured: boolean;
+    host: string;
+    port: number;
+    sender: string | null;
+    notificationEmail: string;
+  } | null>(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
 
-  const order = orders.find((o) => o.id === selectedOrder);
+  useEffect(() => {
+    if (!selectedOrder && orders.length > 0) {
+      setSelectedOrder(orders[0].id);
+    }
+  }, [orders, selectedOrder]);
 
-  const handleAttachCad = () => {
-    if (!selectedOrder || !cadUrl) return;
-    adminAttachCadRender(selectedOrder, cadUrl, jewellersNote);
-    setCadUrl('');
-    setJewellersNote('');
+  useEffect(() => {
+    adminApi
+      .getEmailStatus()
+      .then((s) => setEmailStatus(s))
+      .catch(() => {});
+  }, []);
+
+  const order = orders.find((o) => o.id === selectedOrder) ?? null;
+
+  useEffect(() => {
+    setTrackingDraft(order?.trackingNumber || '');
+  }, [order?.id, order?.trackingNumber]);
+
+  const showStatus = (msg: string) => {
+    setActionError(null);
+    setActionStatus(msg);
+    setTimeout(() => setActionStatus(null), 4000);
   };
 
-  const handleIssueCert = () => {
-    if (!selectedOrder) return;
-    adminIssueCertificate(selectedOrder);
-    setCertIssued((prev) => new Set([...prev, selectedOrder]));
+  const handleTestEmail = async () => {
+    setSendingEmail(true);
+    setActionError(null);
+    try {
+      const res = await adminApi.sendTestEmail();
+      showStatus(`✓ Test email sent to ${res.to}`);
+    } catch (err) {
+      setActionError(extractErrorMsg(err, 'Failed to send test email. Check SMTP_USER / SMTP_PASS in EC2 .env.'));
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const handleResendOrderEmail = async () => {
+    if (!order) return;
+    setSendingEmail(true);
+    setActionError(null);
+    try {
+      await adminApi.resendOrderEmail(order.id);
+      showStatus(`✓ Order email resent to ${emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com'}`);
+    } catch (err) {
+      setActionError(extractErrorMsg(err, 'Could not resend order email. Verify SMTP credentials on EC2.'));
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const handleSetStage = async (stage: OrderStage) => {
+    if (!order) return;
+    setActionError(null);
+    setActionStatus('Updating order status...');
+    try {
+      const updated = await adminApi.advanceOrderStage(order.id, stage, trackingDraft.trim() || undefined);
+      onOrderUpdated({
+        ...updated,
+        currentStage: String(updated.currentStage || stage).toLowerCase() as OrderStage,
+      });
+      showStatus(`✓ Updated to ${STAGE_LABELS[stage]?.label || stage}`);
+    } catch (err) {
+      setActionStatus(null);
+      setActionError(extractErrorMsg(err, 'Failed to update order status.'));
+    }
+  };
+
+  const handleSaveTracking = async () => {
+    if (!order) return;
+    await handleSetStage((String(order.currentStage || 'specs_locked').toLowerCase() as OrderStage));
   };
 
   const handleRefund = async () => {
     if (!order) return;
-    if (!window.confirm(`Issue a full Razorpay refund for Order ${order.orderNumber} (₹${order.totalUSD.toLocaleString('en-IN')})?`)) return;
+    if (!window.confirm(`Issue a full Razorpay refund for Order ${order.orderNumber} (₹${Number(order.totalUSD ?? order.totalAmount ?? 0).toLocaleString('en-IN')})?`)) return;
     setActionStatus('Processing Razorpay refund...');
-    const ok = await refundOrder(order.id, 'Admin initiated refund from atelier dashboard');
-    setActionStatus(ok ? '✓ Refund recorded and dispatched' : 'Refund processing completed');
-    setTimeout(() => setActionStatus(null), 3000);
+    setActionError(null);
+    const ok = await refundOrder(order.id, 'Admin initiated refund');
+    if (ok) {
+      onOrderUpdated({ id: order.id, paymentStatus: 'REFUNDED', orderStatus: 'CANCELLED' });
+      showStatus('✓ Refund recorded and dispatched');
+    } else {
+      setActionStatus(null);
+      setActionError('Refund failed.');
+    }
   };
 
   const handleCancel = async () => {
     if (!order) return;
-    const reason = window.prompt('Enter cancellation reason:', 'Admin cancelled before gold lost-wax casting');
+    const reason = window.prompt('Enter cancellation reason:', 'Cancelled by store admin');
     if (!reason) return;
     setActionStatus('Cancelling order...');
+    setActionError(null);
     const ok = await cancelOrder(order.id, reason);
-    setActionStatus(ok ? '✓ Order marked CANCELLED' : 'Cancellation failed');
-    setTimeout(() => setActionStatus(null), 3000);
+    if (ok) {
+      onOrderUpdated({ id: order.id, orderStatus: 'CANCELLED', cancellationReason: reason });
+      showStatus('✓ Order marked CANCELLED');
+    } else {
+      setActionStatus(null);
+      setActionError('Cancellation failed.');
+    }
   };
+
+  const addr = (order?.shippingAddress ?? {}) as Record<string, any>;
+  const customerName =
+    addr.fullName ||
+    addr.name ||
+    [order?.user?.firstName, order?.user?.lastName].filter(Boolean).join(' ') ||
+    'Unknown Customer';
+  const customerEmail = addr.email || order?.user?.email || 'Not provided';
+  const customerPhone = addr.phone || 'Not provided';
+  const street = addr.street || addr.line1 || '—';
+  const city = addr.city || '—';
+  const state = addr.state || '—';
+  const postalCode = addr.postalCode || addr.postcode || '—';
+  const country = addr.country || '—';
+  const fullAddress = [street, city, state, postalCode, country].filter((x) => x && x !== '—').join(', ');
 
   return (
     <div>
-      <PageHeader title="Order Pipeline" subtitle="Manage 8-stage bespoke manufacturing and vault certificate issuance" />
+      <PageHeader title="Orders" subtitle="Real customer orders, complete delivery & payment details, and email notifications">
+        <button style={btnSecondaryStyle} onClick={onRefresh} disabled={loading}>
+          <RefreshCw size={12} /> {loading ? 'Refreshing...' : 'Refresh Orders'}
+        </button>
+        <button style={btnPrimaryStyle} onClick={handleTestEmail} disabled={sendingEmail}>
+          <Mail size={12} /> {sendingEmail ? 'Sending...' : 'Send Test Email'}
+        </button>
+      </PageHeader>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
-        {/* Order list */}
-        <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, overflow: 'hidden' }}>
-          <div style={{ padding: '12px 16px', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
-            <span style={{ fontSize: '0.6rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE }}>
-              {orders.length} Orders
-            </span>
+      {/* SMTP Status Banner */}
+      {emailStatus && (
+        <div
+          className="mb-5 p-3.5 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            backgroundColor: emailStatus.configured ? 'rgba(45,138,90,0.12)' : 'rgba(232,184,106,0.12)',
+            border: `1px solid ${emailStatus.configured ? ADMIN_SUCCESS : '#E8B86A'}`,
+            fontSize: '0.68rem',
+            color: '#F3F1EC',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <Mail size={14} style={{ color: emailStatus.configured ? ADMIN_SUCCESS : '#E8B86A', flexShrink: 0 }} />
+            {emailStatus.configured ? (
+              <span>
+                Order confirmation emails active → <strong style={{ color: ADMIN_CHAMPAGNE }}>{emailStatus.notificationEmail}</strong>
+              </span>
+            ) : (
+              <span>
+                <strong>Email not configured yet:</strong> Add <code style={{ color: ADMIN_CHAMPAGNE }}>SMTP_USER</code> and <code style={{ color: ADMIN_CHAMPAGNE }}>SMTP_PASS</code> (Gmail 16-char App Password) to your EC2 <code style={{ color: ADMIN_CHAMPAGNE }}>.env</code> file and run <code style={{ color: ADMIN_CHAMPAGNE }}>docker compose --env-file .env up -d --force-recreate backend</code>.
+              </span>
+            )}
           </div>
-          {orders.map((o) => (
-            <button
-              key={o.id}
-              onClick={() => setSelectedOrder(o.id)}
-              style={{
-                width: '100%',
-                padding: '14px 16px',
-                background: selectedOrder === o.id ? 'rgba(197,168,128,0.1)' : 'transparent',
-                border: 'none',
-                borderBottom: `1px solid ${ADMIN_BORDER}`,
-                borderLeft: selectedOrder === o.id ? `2px solid ${ADMIN_CHAMPAGNE}` : '2px solid transparent',
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              <div style={{ fontSize: '0.72rem', color: '#F3F1EC', marginBottom: 4 }}>{o.orderNumber}</div>
-              <StagePill stage={o.currentStage} />
-              <div style={{ fontSize: '0.6rem', color: ADMIN_STONE, marginTop: 4 }}>₹{o.totalUSD.toLocaleString('en-IN')}</div>
-            </button>
-          ))}
         </div>
+      )}
 
-        {/* Order detail */}
-        {order ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Header */}
-            <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-              <div className="flex flex-wrap justify-between items-start gap-3">
-                <div>
-                  <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC', marginBottom: 4 }}>{order.orderNumber}</div>
-                  <div style={{ fontSize: '0.65rem', color: ADMIN_STONE }}>
-                    Placed {new Date(order.placedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} · ₹{order.totalUSD.toLocaleString('en-IN')} INR
+      {actionError && (
+        <div
+          className="mb-5 p-3.5 flex items-center justify-between gap-3"
+          style={{ backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.7rem' }}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} style={{ color: ADMIN_DANGER, flexShrink: 0 }} />
+            <span>{actionError}</span>
+          </div>
+          <button onClick={() => setActionError(null)} style={{ background: 'none', border: 'none', color: ADMIN_STONE, cursor: 'pointer' }}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {orders.length === 0 ? (
+        <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 48, textAlign: 'center', color: ADMIN_STONE, fontSize: '0.76rem' }}>
+          No customer orders yet. Real orders will appear here automatically as soon as customers check out.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
+          {/* Order list */}
+          <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, overflow: 'hidden', maxHeight: '78vh', overflowY: 'auto' }}>
+            <div style={{ padding: '12px 16px', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
+              <span style={{ fontSize: '0.6rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE }}>
+                {orders.length} {orders.length === 1 ? 'Order' : 'Orders'}
+              </span>
+            </div>
+            {orders.map((o) => {
+              const oAddr = (o.shippingAddress ?? {}) as Record<string, any>;
+              const oName = oAddr.fullName || oAddr.name || [o.user?.firstName, o.user?.lastName].filter(Boolean).join(' ') || o.user?.email || 'Customer';
+              return (
+                <button
+                  key={o.id}
+                  onClick={() => setSelectedOrder(o.id)}
+                  style={{
+                    width: '100%',
+                    padding: '14px 16px',
+                    background: selectedOrder === o.id ? 'rgba(197,168,128,0.1)' : 'transparent',
+                    border: 'none',
+                    borderBottom: `1px solid ${ADMIN_BORDER}`,
+                    borderLeft: selectedOrder === o.id ? `2px solid ${ADMIN_CHAMPAGNE}` : '2px solid transparent',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>{o.orderNumber}</span>
+                    <span style={{ fontSize: '0.68rem', color: ADMIN_CHAMPAGNE }}>₹{Number(o.totalUSD ?? o.totalAmount ?? 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="truncate" style={{ fontSize: '0.64rem', color: '#C9C5BC', marginBottom: 4 }}>{oName}</div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      style={{
+                        fontSize: '0.54rem',
+                        padding: '1px 6px',
+                        border: `1px solid ${o.paymentStatus === 'CAPTURED' ? ADMIN_SUCCESS : o.paymentStatus === 'FAILED' ? ADMIN_DANGER : ADMIN_CHAMPAGNE}`,
+                        color: o.paymentStatus === 'CAPTURED' ? ADMIN_SUCCESS : o.paymentStatus === 'FAILED' ? ADMIN_DANGER : ADMIN_CHAMPAGNE,
+                      }}
+                    >
+                      {o.paymentStatus || 'PENDING'}
+                    </span>
+                    <span style={{ fontSize: '0.56rem', color: ADMIN_STONE }}>
+                      {new Date(o.placedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Order detail */}
+          {order ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {/* Header */}
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
+                <div className="flex flex-wrap justify-between items-start gap-3">
+                  <div>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', color: '#F3F1EC', marginBottom: 4 }}>
+                      {order.orderNumber}
+                    </div>
+                    <div style={{ fontSize: '0.66rem', color: ADMIN_STONE }}>
+                      Placed {new Date(order.placedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
+                      <strong style={{ color: ADMIN_CHAMPAGNE }}>
+                        ₹{Number(order.totalUSD ?? order.totalAmount ?? 0).toLocaleString('en-IN')} {order.currency || 'INR'}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      onClick={handleResendOrderEmail}
+                      disabled={sendingEmail}
+                      style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem', borderColor: ADMIN_CHAMPAGNE, color: ADMIN_CHAMPAGNE }}
+                    >
+                      <Mail size={11} /> Resend Order Email
+                    </button>
+                    <StagePill stage={(String(order.currentStage || 'specs_locked').toLowerCase() as OrderStage)} large />
                   </div>
                 </div>
-                <StagePill stage={order.currentStage} large />
+                {actionStatus && (
+                  <div className="mt-3" style={{ fontSize: '0.66rem', color: ADMIN_SUCCESS }}>
+                    {actionStatus}
+                  </div>
+                )}
               </div>
-            </div>
 
-            {/* Order Items & Customer Option Selections */}
-            {Array.isArray(order.items) && order.items.length > 0 && (
+              {/* Customer & Full Delivery Address */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 20 }}>
+                  <SectionTitle icon={<Users size={14} />}>Customer Details</SectionTitle>
+                  <div className="mt-3 space-y-2" style={{ fontSize: '0.7rem' }}>
+                    <div>
+                      <span style={{ color: ADMIN_STONE }}>Full Name: </span>
+                      <span style={{ color: '#F3F1EC' }}>{customerName}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Mail size={11} style={{ color: ADMIN_CHAMPAGNE }} />
+                      <span style={{ color: '#F3F1EC', wordBreak: 'break-all' }}>{customerEmail}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Phone size={11} style={{ color: ADMIN_CHAMPAGNE }} />
+                      <span style={{ color: '#F3F1EC' }}>{customerPhone}</span>
+                    </div>
+                    {order.user && (
+                      <>
+                        <div style={{ paddingTop: 6, borderTop: `1px solid ${ADMIN_BORDER}`, marginTop: 8, fontSize: '0.62rem', color: ADMIN_STONE }}>
+                          Account Email: <span style={{ color: '#C9C5BC' }}>{order.user.email}</span>
+                        </div>
+                        <div style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>
+                          Account Name: <span style={{ color: '#C9C5BC' }}>{[order.user.firstName, order.user.lastName].filter(Boolean).join(' ') || '—'}</span>
+                        </div>
+                        {order.user.createdAt && (
+                          <div style={{ fontSize: '0.62rem', color: ADMIN_STONE }}>
+                            Joined: <span style={{ color: '#C9C5BC' }}>{new Date(order.user.createdAt).toLocaleDateString('en-IN')}</span>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 20 }}>
+                  <SectionTitle icon={<MapPin size={14} />}>Delivery Address</SectionTitle>
+                  <div className="mt-3 space-y-1.5" style={{ fontSize: '0.7rem', color: '#F3F1EC', lineHeight: 1.5 }}>
+                    <div style={{ fontWeight: 600 }}>{customerName}</div>
+                    <div>{street}</div>
+                    <div>
+                      {city}, {state} — {postalCode}
+                    </div>
+                    <div>{country}</div>
+                    <div style={{ fontSize: '0.64rem', color: ADMIN_STONE, paddingTop: 4 }}>
+                      Phone: {customerPhone}
+                    </div>
+                    {fullAddress && (
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard?.writeText(`${customerName}\n${fullAddress}\nPhone: ${customerPhone}\nEmail: ${customerEmail}`)}
+                        style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem', marginTop: 8 }}
+                      >
+                        <Copy size={10} /> Copy Full Address
+                      </button>
+                    )}
+                  </div>
+                  {order.orderNotes && (
+                    <div className="mt-3 p-2.5" style={{ backgroundColor: ADMIN_PANEL, borderLeft: `2px solid ${ADMIN_CHAMPAGNE}`, fontSize: '0.65rem', color: '#F3F1EC' }}>
+                      <strong style={{ color: ADMIN_CHAMPAGNE }}>Order Notes:</strong> {order.orderNotes}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Order Items */}
               <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-                <SectionTitle icon={<Package size={14} />}>Order Items &amp; Customer Selections</SectionTitle>
+                <SectionTitle icon={<Package size={14} />}>Ordered Items ({order.items?.length || 0})</SectionTitle>
                 <div className="space-y-3 mt-4">
-                  {order.items.map((item, idx) => {
+                  {(order.items ?? []).map((item, idx) => {
                     const selectedEntries = item.selectedOptions
                       ? Object.entries(item.selectedOptions).filter(([, v]) => String(v ?? '').trim() !== '')
                       : [];
+                    const qty = Number(item.quantity || 1);
+                    const unitPrice = Number(item.priceUSD || 0);
                     return (
                       <div key={item.id || idx} style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, padding: 14, borderRadius: 2 }}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div style={{ fontSize: '0.82rem', color: '#F3F1EC', fontFamily: 'var(--font-serif)' }}>
+                          <div className="min-w-0 flex-1">
+                            <div style={{ fontSize: '0.82rem', color: '#F3F1EC' }}>
                               {item.productName || item.productId || item.sku}
                             </div>
                             <div style={{ fontSize: '0.6rem', color: ADMIN_CHAMPAGNE, marginTop: 2 }}>
-                              SKU: {item.sku} · Qty: {item.quantity}
+                              SKU: {item.sku || '—'} · Qty: {qty} · Unit: ₹{unitPrice.toLocaleString('en-IN')}
                             </div>
                           </div>
-                          <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>
-                            ₹{(Number(item.priceUSD || 0) * Number(item.quantity || 1)).toLocaleString('en-IN')}
+                          <div style={{ fontSize: '0.78rem', color: '#F3F1EC', fontWeight: 600 }}>
+                            ₹{(unitPrice * qty).toLocaleString('en-IN')}
                           </div>
                         </div>
-                        {item.isConfigurable !== false && item.config?.metalPurity && (
-                          <div style={{ fontSize: '0.62rem', color: ADMIN_STONE, marginTop: 6 }}>
-                            Jewelry Spec: {item.config.metalPurity} {item.config.metalColor} · {item.config.caratWeight}ct {item.config.stone} ({item.config.cut})
-                            {item.config.ringSize ? ` · Size ${item.config.ringSize}` : ''}
-                            {item.config.chainLength ? ` · ${item.config.chainLength}"` : ''}
-                          </div>
-                        )}
                         {selectedEntries.length > 0 && (
                           <div className="flex flex-wrap gap-1.5 mt-2">
                             {selectedEntries.map(([optName, optVal]) => (
@@ -2224,8 +2510,8 @@ function OrderPipelineManager() {
                           </div>
                         )}
                         {item.engraving && (
-                          <div style={{ fontSize: '0.62rem', color: ADMIN_STONE, marginTop: 6, fontStyle: 'italic' }}>
-                            Note / Engraving: "{item.engraving}"
+                          <div style={{ fontSize: '0.64rem', color: '#C9C5BC', marginTop: 6, fontStyle: 'italic' }}>
+                            Gift Note: "{item.engraving}"
                           </div>
                         )}
                       </div>
@@ -2233,175 +2519,135 @@ function OrderPipelineManager() {
                   })}
                 </div>
               </div>
-            )}
 
-            {/* Razorpay Payment & Order State Machine */}
-            <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <SectionTitle icon={<CreditCard size={14} />}>Razorpay Payment &amp; Order State</SectionTitle>
-                {actionStatus && (
-                  <span style={{ fontSize: '0.65rem', color: ADMIN_CHAMPAGNE, fontFamily: 'var(--font-mono)' }}>
-                    {actionStatus}
-                  </span>
-                )}
-              </div>
+              {/* Razorpay Payment & Transactions */}
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
+                <SectionTitle icon={<CreditCard size={14} />}>Payment &amp; Razorpay Details</SectionTitle>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
-                <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
-                  <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase', fontFamily: 'var(--font-mono)' }}>Order Status</span>
-                  <div style={{ fontSize: '0.85rem', color: order.orderStatus === 'CANCELLED' ? ADMIN_DANGER : ADMIN_CHAMPAGNE, marginTop: 4, fontFamily: 'var(--font-mono)' }}>
-                    {order.orderStatus || 'PLACED'}
-                  </div>
-                </div>
-
-                <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
-                  <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase', fontFamily: 'var(--font-mono)' }}>Payment Status</span>
-                  <div style={{ fontSize: '0.85rem', color: order.paymentStatus === 'CAPTURED' ? ADMIN_SUCCESS : order.paymentStatus === 'REFUNDED' ? '#C5A880' : ADMIN_DANGER, marginTop: 4, fontFamily: 'var(--font-mono)' }}>
-                    {order.paymentStatus || 'CAPTURED'}
-                  </div>
-                </div>
-
-                <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
-                  <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase', fontFamily: 'var(--font-mono)' }}>Razorpay Order ID</span>
-                  <div style={{ fontSize: '0.7rem', color: '#F3F1EC', marginTop: 4, fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
-                    {order.razorpayOrderId || 'rzp_ord_synced'}
-                  </div>
-                </div>
-
-                <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
-                  <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase', fontFamily: 'var(--font-mono)' }}>Payment / Refund Ref</span>
-                  <div style={{ fontSize: '0.7rem', color: '#F3F1EC', marginTop: 4, fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
-                    {order.razorpayPaymentId || order.refundId || 'pay_authorized'}
-                  </div>
-                </div>
-              </div>
-
-              {order.cancellationReason && (
-                <div style={{ padding: '8px 12px', backgroundColor: 'rgba(232,106,106,0.1)', border: '1px solid rgba(232,106,106,0.3)', marginBottom: 16, fontSize: '0.65rem', color: ADMIN_DANGER }}>
-                  Cancellation Reason: {order.cancellationReason}
-                </div>
-              )}
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                {order.paymentStatus !== 'REFUNDED' && (
-                  <button
-                    onClick={handleRefund}
-                    style={{
-                      ...btnSecondaryStyle,
-                      padding: '8px 14px',
-                      fontSize: '0.65rem',
-                      borderColor: '#C5A880',
-                      color: '#C5A880',
-                    }}
-                  >
-                    Issue Refund via Razorpay
-                  </button>
-                )}
-
-                {order.orderStatus !== 'CANCELLED' && (
-                  <button
-                    onClick={handleCancel}
-                    style={{
-                      ...btnSecondaryStyle,
-                      padding: '8px 14px',
-                      fontSize: '0.65rem',
-                      borderColor: ADMIN_DANGER,
-                      color: ADMIN_DANGER,
-                    }}
-                  >
-                    Cancel Order
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Stage progress */}
-            <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-              <SectionTitle icon={<Truck size={14} />}>Stage Progress</SectionTitle>
-              <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 0 }}>
-                {STAGE_ORDER.map((stage) => {
-                  const stageRec = order.stages.find((s) => s.stage === stage);
-                  const isCompleted = stageRec && !stageRec.isPending && !stageRec.isActive;
-                  const isActive = stageRec?.isActive;
-                  return (
-                    <div key={stage} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '10px 0', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
-                      <div style={{ width: 10, height: 10, borderRadius: '50%', flexShrink: 0, backgroundColor: isCompleted ? ADMIN_SUCCESS : isActive ? ADMIN_CHAMPAGNE : ADMIN_STONE }} />
-                      <div style={{ flex: 1, fontSize: '0.68rem', color: isActive ? '#F3F1EC' : isCompleted ? '#F3F1EC' : ADMIN_STONE }}>
-                        {STAGE_LABELS[stage].label}
-                      </div>
-                      <button
-                        onClick={() => adminAdvanceOrderStage(order.id, stage)}
-                        style={{
-                          ...btnSecondaryStyle,
-                          padding: '4px 10px',
-                          fontSize: '0.55rem',
-                          backgroundColor: order.currentStage === stage ? 'rgba(197,168,128,0.15)' : 'transparent',
-                          color: order.currentStage === stage ? ADMIN_CHAMPAGNE : ADMIN_STONE,
-                          borderColor: order.currentStage === stage ? ADMIN_CHAMPAGNE : ADMIN_BORDER,
-                        }}
-                      >
-                        {order.currentStage === stage ? 'Current' : 'Set Stage'}
-                      </button>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, marginTop: 14, marginBottom: 16 }}>
+                  <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
+                    <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase' }}>Order Status</span>
+                    <div style={{ fontSize: '0.82rem', color: order.orderStatus === 'CANCELLED' ? ADMIN_DANGER : ADMIN_CHAMPAGNE, marginTop: 4 }}>
+                      {order.orderStatus || 'PENDING_PAYMENT'}
                     </div>
-                  );
-                })}
+                  </div>
+                  <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
+                    <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase' }}>Payment Status</span>
+                    <div style={{ fontSize: '0.82rem', color: order.paymentStatus === 'CAPTURED' ? ADMIN_SUCCESS : order.paymentStatus === 'REFUNDED' ? '#C5A880' : ADMIN_DANGER, marginTop: 4 }}>
+                      {order.paymentStatus || 'PENDING'}
+                    </div>
+                  </div>
+                  <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
+                    <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase' }}>Payment Method</span>
+                    <div style={{ fontSize: '0.74rem', color: '#F3F1EC', marginTop: 4 }}>
+                      {order.paymentMethod || 'RAZORPAY'}
+                    </div>
+                  </div>
+                  <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
+                    <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase' }}>Razorpay Order ID</span>
+                    <div style={{ fontSize: '0.68rem', color: '#F3F1EC', marginTop: 4, wordBreak: 'break-all' }}>
+                      {order.razorpayOrderId || '—'}
+                    </div>
+                  </div>
+                  <div style={{ backgroundColor: ADMIN_PANEL, padding: 12, border: `1px solid ${ADMIN_BORDER}` }}>
+                    <span style={{ fontSize: '0.55rem', color: ADMIN_STONE, textTransform: 'uppercase' }}>Razorpay Payment ID</span>
+                    <div style={{ fontSize: '0.68rem', color: '#F3F1EC', marginTop: 4, wordBreak: 'break-all' }}>
+                      {order.razorpayPaymentId || order.refundId || '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {Array.isArray(order.transactions) && order.transactions.length > 0 && (
+                  <div className="mb-4">
+                    <p style={{ fontSize: '0.58rem', color: ADMIN_STONE, letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: 8 }}>
+                      Transaction Audit Log
+                    </p>
+                    <div className="space-y-1.5">
+                      {order.transactions.map((tx) => (
+                        <div key={tx.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, fontSize: '0.62rem' }}>
+                          <span style={{ color: tx.status === 'CAPTURED' ? ADMIN_SUCCESS : tx.status === 'FAILED' ? ADMIN_DANGER : ADMIN_CHAMPAGNE }}>
+                            {tx.status}
+                          </span>
+                          <span style={{ color: '#F3F1EC' }}>{tx.razorpayPaymentId || tx.razorpayOrderId || '—'}</span>
+                          <span style={{ color: ADMIN_STONE }}>
+                            {tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                          </span>
+                          {tx.errorDescription && (
+                            <span style={{ color: ADMIN_DANGER, width: '100%' }}>{tx.errorDescription}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {order.cancellationReason && (
+                  <div style={{ padding: '8px 12px', backgroundColor: 'rgba(232,106,106,0.1)', border: '1px solid rgba(232,106,106,0.3)', marginBottom: 14, fontSize: '0.65rem', color: ADMIN_DANGER }}>
+                    Cancellation Reason: {order.cancellationReason}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {order.paymentStatus === 'CAPTURED' && (
+                    <button onClick={handleRefund} style={{ ...btnSecondaryStyle, padding: '8px 14px', fontSize: '0.62rem', borderColor: '#C5A880', color: '#C5A880' }}>
+                      Issue Refund via Razorpay
+                    </button>
+                  )}
+                  {order.orderStatus !== 'CANCELLED' && (
+                    <button onClick={handleCancel} style={{ ...btnSecondaryStyle, padding: '8px 14px', fontSize: '0.62rem', borderColor: ADMIN_DANGER, color: ADMIN_DANGER }}>
+                      Cancel Order
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Fulfillment Stage & Tracking Number */}
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
+                <SectionTitle icon={<Truck size={14} />}>Fulfillment &amp; Tracking</SectionTitle>
+                <div className="flex flex-wrap gap-2 mt-4 mb-4">
+                  <input
+                    style={{ ...inputStyle, flex: 1, minWidth: 200 }}
+                    value={trackingDraft}
+                    onChange={(e) => setTrackingDraft(e.target.value)}
+                    placeholder="Enter courier tracking number (e.g. DHL / Delhivery / BlueDart AWB)..."
+                  />
+                  <button style={btnPrimaryStyle} onClick={handleSaveTracking}>
+                    <Save size={12} /> Save Tracking
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                  {STAGE_ORDER.map((stage) => {
+                    const currentLower = String(order.currentStage || '').toLowerCase();
+                    const isCurrent = currentLower === stage;
+                    return (
+                      <div key={stage} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 0', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
+                        <div style={{ width: 9, height: 9, borderRadius: '50%', flexShrink: 0, backgroundColor: isCurrent ? ADMIN_CHAMPAGNE : ADMIN_STONE }} />
+                        <div style={{ flex: 1, fontSize: '0.68rem', color: isCurrent ? '#F3F1EC' : ADMIN_STONE }}>
+                          {STAGE_LABELS[stage].label}
+                        </div>
+                        <button
+                          onClick={() => handleSetStage(stage)}
+                          style={{
+                            ...btnSecondaryStyle,
+                            padding: '4px 10px',
+                            fontSize: '0.55rem',
+                            backgroundColor: isCurrent ? 'rgba(197,168,128,0.15)' : 'transparent',
+                            color: isCurrent ? ADMIN_CHAMPAGNE : ADMIN_STONE,
+                            borderColor: isCurrent ? ADMIN_CHAMPAGNE : ADMIN_BORDER,
+                          }}
+                        >
+                          {isCurrent ? 'Current' : 'Set Stage'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-
-            {/* CAD Render attachment (Stage 2) */}
-            <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-              <SectionTitle icon={<ImageIcon size={14} />}>3D CAD Render (Stage 2 · Customer Approval)</SectionTitle>
-              {order.cadRenderUrl && (
-                <div style={{ margin: '12px 0', padding: '8px 12px', backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, fontSize: '0.65rem', color: ADMIN_CHAMPAGNE, wordBreak: 'break-all' }}>
-                  Current: {order.cadRenderUrl}
-                  {order.cadRenderApproved && <span style={{ marginLeft: 8, color: ADMIN_SUCCESS }}> ✓ Customer Approved</span>}
-                </div>
-              )}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-                <FormField label="3D CAD Render Image URL">
-                  <input style={inputStyle} value={cadUrl} onChange={(e) => setCadUrl(e.target.value)} placeholder="https://renders.heliora.com/..." />
-                </FormField>
-                <FormField label="Jeweller's Note (shown to customer)">
-                  <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={jewellersNote} onChange={(e) => setJewellersNote(e.target.value)} placeholder="Stone is perfectly centred, orientation is East-West per your request..." />
-                </FormField>
-                <button style={btnPrimaryStyle} onClick={handleAttachCad} disabled={!cadUrl}>
-                  <ImageIcon size={13} /> Attach CAD & Notify Customer
-                </button>
-              </div>
-            </div>
-
-            {/* Vault Certificate Issuance */}
-            <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-              <SectionTitle icon={<Award size={14} />}>Digital Vault Certificate</SectionTitle>
-              <p style={{ fontSize: '0.65rem', color: ADMIN_STONE, marginTop: 8, marginBottom: 16, lineHeight: 1.6 }}>
-                Issues an IGI-graded Digital Vault Certificate to the customer's My Vault upon manufacturing completion. Includes stone grading specs, insurance valuation, and Heliora authentication number.
-              </p>
-              {certIssued.has(order.id) ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: ADMIN_SUCCESS, fontSize: '0.72rem' }}>
-                  <CheckCircle size={16} /> Certificate issued & added to Customer Vault
-                </div>
-              ) : (
-                <button
-                  style={{ ...btnPrimaryStyle, backgroundColor: order.currentStage === 'dispatched' ? ADMIN_CHAMPAGNE : ADMIN_STONE }}
-                  onClick={handleIssueCert}
-                >
-                  <Award size={13} /> Issue Digital Vault Certificate
-                </button>
-              )}
-              {order.currentStage !== 'dispatched' && !certIssued.has(order.id) && (
-                <p style={{ fontSize: '0.6rem', color: ADMIN_STONE, marginTop: 8 }}>
-                  ⚠ Recommended only when order reaches Stage 8 (Dispatched)
-                </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, color: ADMIN_STONE, fontSize: '0.72rem', padding: 40 }}>
-            Select an order to manage
-          </div>
-        )}
-      </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

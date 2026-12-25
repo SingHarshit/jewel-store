@@ -9,8 +9,9 @@ import { formatPrice, formatBNPL } from '../../utils/pricingEngine';
 export default function CartDrawer() {
   const {
     isCartOpen, cartClose, cart, removeFromCart, updateCartItemQty,
-    clearCart, currency, checkoutOpen,
+    clearCart, currency, checkoutOpen, authUser,
   } = useJewelryStore();
+  const isAdmin = authUser?.role === 'admin';
 
   const getQty = (val: unknown) => {
     const n = Number(val);
@@ -244,12 +245,19 @@ export default function CartDrawer() {
                   Or 4× {formatBNPL(subtotalUSD, currency)} interest-free
                 </p>
 
+                {isAdmin && (
+                  <p className="mb-3 p-2.5 rounded-lg text-xs text-amber-800 bg-amber-50 border border-amber-200">
+                    Admin accounts cannot place orders. Sign in with a customer account to checkout.
+                  </p>
+                )}
+
                 <button
+                  disabled={isAdmin}
                   onClick={() => checkoutOpen()}
-                  className="w-full py-3.5 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 active:scale-[0.99]"
+                  className="w-full py-3.5 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
                 >
-                  Proceed to Checkout
+                  {isAdmin ? 'Admin Cannot Checkout' : 'Proceed to Checkout'}
                 </button>
 
                 <button

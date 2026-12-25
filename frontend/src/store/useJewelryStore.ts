@@ -22,7 +22,6 @@ import { PRICING_RATES } from '../utils/pricingEngine';
 import {
   MOCK_SAVED_DESIGNS,
   MOCK_VAULT_ITEMS,
-  MOCK_ORDERS,
   MOCK_USER_PROFILE,
 } from '../data/mockUserData';
 import { DEFAULT_CATEGORIES, MOCK_CATALOG, COMMUNITY_DESIGNS } from '../data/mockCatalog';
@@ -252,6 +251,10 @@ export const useJewelryStore = create<JewelryStore>()(
           isAuthenticated: false,
           authModalOpen: false,
           postAuthRedirect: null,
+          orders: [],
+          cart: [],
+          isCartOpen: false,
+          isCheckoutOpen: false,
         });
       },
 
@@ -263,6 +266,7 @@ export const useJewelryStore = create<JewelryStore>()(
           authUser: null,
           token: null,
           isAuthenticated: false,
+          orders: [],
           ...(openModal && wasAuthenticated ? { authModalOpen: true, authModalView: 'login' as const } : {}),
         });
       },
@@ -315,10 +319,14 @@ export const useJewelryStore = create<JewelryStore>()(
       setActiveAccountTab: (tab) => set({ activeAccountTab: tab }),
 
       addToCart: (productId, config, selectedOptions) => {
-        const { isAuthenticated, token, openAuthModal, catalog, categories, pricingRates } = get();
+        const { authUser, isAuthenticated, token, openAuthModal, catalog, categories, pricingRates } = get();
         const liveToken = token || localStorage.getItem('heirest-token');
         if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
           openAuthModal('login', undefined, 'Please sign in to add items to your bag.');
+          return false;
+        }
+        if (authUser?.role === 'admin') {
+          window.alert('Admin accounts cannot add items to bag or place customer orders. Please use a customer account to purchase.');
           return false;
         }
         const product = catalog.find((p) => p.id === productId || p.slug === productId);
@@ -452,14 +460,19 @@ export const useJewelryStore = create<JewelryStore>()(
       vaultItems: MOCK_VAULT_ITEMS,
 
       // ── Orders & Checkout ──────────────────────────────────────
-      orders: MOCK_ORDERS,
+      orders: [],
       isCheckoutOpen: false,
       checkoutOpen: () => {
-        const { isAuthenticated, token, openAuthModal } = get();
+        const { authUser, isAuthenticated, token, openAuthModal } = get();
         const liveToken = token || localStorage.getItem('heirest-token');
         if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
           set({ isCartOpen: false, isCheckoutOpen: false });
           openAuthModal('login', undefined, 'Please sign in to proceed to checkout and payment.');
+          return;
+        }
+        if (authUser?.role === 'admin') {
+          set({ isCartOpen: false, isCheckoutOpen: false });
+          window.alert('Admin accounts cannot proceed to checkout or make customer payments. Please use a customer account.');
           return;
         }
         set({ isCheckoutOpen: true, isCartOpen: false });
@@ -565,12 +578,13 @@ export const useJewelryStore = create<JewelryStore>()(
 
       fetchOrders: async () => {
         const token = get().token || localStorage.getItem('heirest-token');
-        if (!token || isMockToken(token)) return;
+        if (!token || isMockToken(token)) {
+          set({ orders: [] });
+          return;
+        }
         try {
           const remoteOrders = await ordersApi.getAll();
-          if (remoteOrders && remoteOrders.length > 0) {
-            set({ orders: remoteOrders });
-          }
+          set({ orders: Array.isArray(remoteOrders) ? remoteOrders : [] });
         } catch (err: any) {
           if (err?.response?.status === 401) {
             get().expireSession(true);
@@ -817,15 +831,23 @@ export const useJewelryStore = create<JewelryStore>()(
     }),
     {
       name: 'heirest-store',
-      version: 2,
+      version: 3,
       migrate: (persistedState: any, version: number) => {
-        if (persistedState && version < 2) {
-          return {
-            ...persistedState,
-            currency: 'INR',
-          };
+        if (!persistedState) return persistedState;
+        const next = { ...persistedState };
+        if (version < 2) {
+          next.currency = 'INR';
         }
-        return persistedState;
+        if (version < 3) {
+          // Strip legacy dummy/mock orders from persisted storage
+          const DUMMY_IDS = new Set(['ord-2025-0938', 'ord-2025-0721', 'ord-001', 'ord-002']);
+          next.orders = Array.isArray(next.orders)
+            ? next.orders.filter((o: any) => o && !DUMMY_IDS.has(o.id) && !DUMMY_IDS.has(o.orderNumber))
+            : [];
+          next.savedDesigns = [];
+          next.vaultItems = [];
+        }
+        return next;
       },
       onRehydrateStorage: () => (state) => {
         if (state && Array.isArray(state.cart)) {

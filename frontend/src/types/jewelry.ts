@@ -236,6 +236,16 @@ export interface ShippingAddress {
 export interface Order {
   id: string;
   orderNumber: string;
+  userId?: string;
+  user?: {
+    id: string;
+    email: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    authorHandle?: string | null;
+    membershipTier?: string;
+    createdAt?: string | null;
+  } | null;
   items: CartItem[];
   totalUSD: number;
   totalAmount?: number;

@@ -342,11 +342,10 @@ export const productsApi = {
 // Orders API
 // ---------------------------------------------------------------
 export const ordersApi = {
-  getAll: () =>
-    withFallback(
-      async () => (await client.get<Order[]>('/orders')).data,
-      MOCK_ORDERS
-    ),
+  getAll: async (): Promise<Order[]> => {
+    const res = await client.get<Order[]>('/orders');
+    return Array.isArray(res.data) ? res.data : [];
+  },
 
   getById: (id: string) =>
     withFallback(
@@ -520,13 +519,50 @@ export const adminApi = {
       rates
     ),
 
+  /** GET /api/v1/admin/orders */
+  getOrders: async (): Promise<Order[]> => {
+    const res = await client.get<Order[]>('/admin/orders');
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
   /** PATCH /api/v1/admin/orders/:id/stage */
-  advanceOrderStage: (orderId: string, stage: OrderStage): Promise<Order> =>
-    withFallback(
-      async () =>
-        (await client.patch<Order>(`/admin/orders/${orderId}/stage`, { stage })).data,
-      () => MOCK_ORDERS.find((o) => o.id === orderId) as Order
-    ),
+  advanceOrderStage: async (
+    orderId: string,
+    stage: OrderStage,
+    trackingNumber?: string
+  ): Promise<Order> => {
+    const res = await client.patch<Order>(`/admin/orders/${orderId}/stage`, {
+      stage,
+      ...(trackingNumber !== undefined ? { trackingNumber } : {}),
+    });
+    return res.data;
+  },
+
+  /** POST /api/v1/admin/orders/:id/resend-email */
+  resendOrderEmail: async (orderId: string): Promise<{ sent: boolean; reason?: string }> => {
+    const res = await client.post<{ sent: boolean; reason?: string }>(
+      `/admin/orders/${orderId}/resend-email`
+    );
+    return res.data;
+  },
+
+  /** GET /api/v1/admin/email/status */
+  getEmailStatus: async (): Promise<{
+    configured: boolean;
+    host: string;
+    port: number;
+    sender: string | null;
+    notificationEmail: string;
+  }> => {
+    const res = await client.get('/admin/email/status');
+    return res.data;
+  },
+
+  /** POST /api/v1/admin/email/test */
+  sendTestEmail: async (): Promise<{ sent: boolean; reason?: string; to: string }> => {
+    const res = await client.post('/admin/email/test');
+    return res.data;
+  },
 
   /** POST /api/v1/admin/vault/issue */
   issueCertificate: (orderId: string): Promise<VaultItem> =>

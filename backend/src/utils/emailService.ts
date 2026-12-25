@@ -43,6 +43,48 @@ export interface OrderConfirmationEmailInput {
   items: any[];
 }
 
+export function getEmailServiceStatus() {
+  const configured = Boolean(env.SMTP_USER.trim() && env.SMTP_PASS.trim());
+  return {
+    configured,
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    sender: env.SMTP_FROM.trim() || env.SMTP_USER.trim() || null,
+    notificationEmail: env.ORDER_NOTIFICATION_EMAIL.trim() || 'Helioraelan.pvt.ltd@gmail.com'
+  };
+}
+
+export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string; to: string }> {
+  const status = getEmailServiceStatus();
+  if (!status.configured) {
+    return {
+      sent: false,
+      to: status.notificationEmail,
+      reason: 'SMTP_USER / SMTP_PASS are not configured in the server .env file.'
+    };
+  }
+  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && env.SMTP_PORT === 465;
+  const transporter = nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    secure,
+    auth: { user: env.SMTP_USER.trim(), pass: env.SMTP_PASS.trim() }
+  });
+  try {
+    await transporter.sendMail({
+      from: env.SMTP_FROM.trim() || `"Heliora Orders" <${env.SMTP_USER.trim()}>`,
+      to: status.notificationEmail,
+      subject: 'Heliora Order Email Check — SMTP Connected',
+      text: `This is a test confirmation from Heliora (${new Date().toISOString()}). Order confirmation emails will be delivered here automatically.`
+    });
+    console.log(`[EmailService] Test email sent successfully to ${status.notificationEmail}`);
+    return { sent: true, to: status.notificationEmail };
+  } catch (err: any) {
+    console.error(`[EmailService] Test email failed:`, err?.message || err);
+    return { sent: false, to: status.notificationEmail, reason: err?.message || 'SMTP send failed' };
+  }
+}
+
 export async function sendOrderConfirmationEmail(
   order: OrderConfirmationEmailInput
 ): Promise<{ sent: boolean; reason?: string }> {
@@ -223,7 +265,7 @@ export async function sendOrderConfirmationEmail(
   const fromAddress = env.SMTP_FROM.trim() || `"Heliora Orders" <${smtpUser}>`;
 
   try {
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: fromAddress,
       to: recipients,
       replyTo: customerEmail || undefined,
@@ -231,6 +273,9 @@ export async function sendOrderConfirmationEmail(
       text,
       html
     });
+    console.log(
+      `[EmailService] Sent order confirmation for ${order.orderNumber} to ${storeEmail} (messageId: ${info.messageId})`
+    );
     return { sent: true };
   } catch (err: any) {
     console.error(`[EmailService] Failed to send order confirmation for ${order.orderNumber}:`, err?.message || err);

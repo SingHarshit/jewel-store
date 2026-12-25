@@ -11,6 +11,54 @@ import {
   slugify
 } from '../catalog/category.utils.js';
 import { build8StageTimeline } from '../orders/orders.service.js';
+import { getEmailServiceStatus, sendOrderConfirmationEmail, sendTestEmail } from '../../utils/emailService.js';
+
+function serializeAdminOrder(order: any) {
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    userId: order.userId,
+    user: order.user
+      ? {
+          id: order.user.id,
+          email: order.user.email,
+          firstName: order.user.firstName ?? null,
+          lastName: order.user.lastName ?? null,
+          authorHandle: order.user.authorHandle ?? null,
+          membershipTier: order.user.membershipTier ?? 'Private Client',
+          createdAt: order.user.createdAt?.toISOString?.() ?? null
+        }
+      : null,
+    items: Array.isArray(order.items) ? order.items : [],
+    totalUSD: Number(order.totalAmount ?? 0),
+    totalAmount: Number(order.totalAmount ?? 0),
+    currency: order.currency || 'INR',
+    orderStatus: order.orderStatus,
+    paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod,
+    razorpayOrderId: order.razorpayOrderId ?? null,
+    razorpayPaymentId: order.razorpayPaymentId ?? null,
+    shippingAddress: order.shippingAddress ?? {},
+    orderNotes: order.orderNotes ?? null,
+    cancellationReason: order.cancellationReason ?? null,
+    cancelledAt: order.cancelledAt?.toISOString?.() ?? null,
+    refundId: order.refundId ?? null,
+    trackingNumber: order.trackingNumber ?? null,
+    currentStage: String(order.currentStage || 'SPECS_LOCKED').toLowerCase(),
+    stages: Array.isArray(order.stages) ? order.stages : [],
+    placedAt: order.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    createdAt: order.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: order.updatedAt?.toISOString?.() ?? new Date().toISOString(),
+    transactions: Array.isArray(order.transactions)
+      ? order.transactions.map((t: any) => ({
+          ...t,
+          amount: Number(t.amount ?? 0),
+          createdAt: t.createdAt?.toISOString?.() ?? null,
+          updatedAt: t.updatedAt?.toISOString?.() ?? null
+        }))
+      : []
+  };
+}
 
 const RESERVED_CATEGORY_SLUGS = new Set(['all', 'new', 'bestsellers']);
 
@@ -547,10 +595,26 @@ export const adminService = {
 
   // ── Order Pipeline ─────────────────────────────────────────
   async getAllOrders() {
-    return prisma.order.findMany({
-      include: { user: { select: { id: true, email: true, authorHandle: true } } },
+    const orders = await prisma.order.findMany({
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            authorHandle: true,
+            membershipTier: true,
+            createdAt: true
+          }
+        },
+        transactions: {
+          orderBy: { createdAt: 'desc' }
+        }
+      },
       orderBy: { createdAt: 'desc' }
     });
+    return orders.map(serializeAdminOrder);
   },
 
   async updateOrderStage(orderId: string, targetStage: string, trackingNumber?: string) {
@@ -566,14 +630,72 @@ export const adminService = {
 
     const updatedStages = build8StageTimeline(stageEnum, true);
 
-    return prisma.order.update({
+    const updated = await prisma.order.update({
       where: { id: order.id },
       data: {
         currentStage: stageEnum,
         stages: updatedStages,
-        ...(trackingNumber ? { trackingNumber } : {})
+        ...(trackingNumber !== undefined ? { trackingNumber: trackingNumber || null } : {})
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            authorHandle: true,
+            membershipTier: true,
+            createdAt: true
+          }
+        },
+        transactions: { orderBy: { createdAt: 'desc' } }
       }
     });
+
+    return {
+      ...serializeAdminOrder(updated),
+      // Keep uppercase enum compatibility for existing E2E assertion
+      currentStage: updated.currentStage
+    };
+  },
+
+  async resendOrderEmail(orderId: string) {
+    const order = await prisma.order.findFirst({
+      where: { OR: [{ id: orderId }, { orderNumber: orderId }] },
+      include: { user: true }
+    });
+    if (!order) throw new ApiError(404, 'Order not found');
+
+    return sendOrderConfirmationEmail({
+      orderNumber: order.orderNumber,
+      placedAt: order.createdAt.toISOString(),
+      currency: order.currency,
+      totalAmount: Number(order.totalAmount),
+      orderStatus: order.orderStatus,
+      paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod,
+      razorpayOrderId: order.razorpayOrderId,
+      razorpayPaymentId: order.razorpayPaymentId,
+      orderNotes: order.orderNotes,
+      customer: order.user
+        ? {
+            email: order.user.email,
+            firstName: order.user.firstName,
+            lastName: order.user.lastName
+          }
+        : null,
+      shippingAddress: (order.shippingAddress as Record<string, any>) ?? {},
+      items: Array.isArray(order.items) ? (order.items as any[]) : []
+    });
+  },
+
+  getEmailStatus() {
+    return getEmailServiceStatus();
+  },
+
+  sendAdminTestEmail() {
+    return sendTestEmail();
   },
 
   // ── Vault Certificate Issuer ───────────────────────────────

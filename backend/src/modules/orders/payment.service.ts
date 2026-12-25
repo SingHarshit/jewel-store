@@ -229,33 +229,38 @@ export const paymentService = {
     });
 
     // Send automatic order confirmation email to store inbox (never blocks payment capture)
-    void sendOrderConfirmationEmail({
-      orderNumber: updatedOrder.orderNumber,
-      placedAt: updatedOrder.createdAt.toISOString(),
-      currency: updatedOrder.currency,
-      totalAmount: Number(updatedOrder.totalAmount),
-      orderStatus: updatedOrder.orderStatus,
-      paymentStatus: updatedOrder.paymentStatus,
-      paymentMethod: updatedOrder.paymentMethod,
-      razorpayOrderId: updatedOrder.razorpayOrderId,
-      razorpayPaymentId: updatedOrder.razorpayPaymentId,
-      orderNotes: updatedOrder.orderNotes,
-      customer: order.user
-        ? {
-            email: order.user.email,
-            firstName: order.user.firstName,
-            lastName: order.user.lastName
-          }
-        : null,
-      shippingAddress: (updatedOrder.shippingAddress as Record<string, any>) ?? {},
-      items
-    }).catch((err) => {
+    let emailNotification: { sent: boolean; reason?: string } = { sent: false };
+    try {
+      emailNotification = await sendOrderConfirmationEmail({
+        orderNumber: updatedOrder.orderNumber,
+        placedAt: updatedOrder.createdAt.toISOString(),
+        currency: updatedOrder.currency,
+        totalAmount: Number(updatedOrder.totalAmount),
+        orderStatus: updatedOrder.orderStatus,
+        paymentStatus: updatedOrder.paymentStatus,
+        paymentMethod: updatedOrder.paymentMethod,
+        razorpayOrderId: updatedOrder.razorpayOrderId,
+        razorpayPaymentId: updatedOrder.razorpayPaymentId,
+        orderNotes: updatedOrder.orderNotes,
+        customer: order.user
+          ? {
+              email: order.user.email,
+              firstName: order.user.firstName,
+              lastName: order.user.lastName
+            }
+          : null,
+        shippingAddress: (updatedOrder.shippingAddress as Record<string, any>) ?? {},
+        items
+      });
+    } catch (err: any) {
       console.error('[EmailService] Unexpected error sending order confirmation:', err?.message || err);
-    });
+      emailNotification = { sent: false, reason: err?.message || 'Unexpected email error' };
+    }
 
     return {
       success: true,
-      message: 'Payment verified and captured. 8-stage manufacturing pipeline unlocked.',
+      message: 'Payment verified and captured. Order confirmed.',
+      emailNotification,
       order: {
         id: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,

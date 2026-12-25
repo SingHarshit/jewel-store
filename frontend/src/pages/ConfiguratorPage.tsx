@@ -20,7 +20,8 @@ import type { JewelryConfig, JewelryProduct, ProductOption } from '../types/jewe
 
 export default function ConfiguratorPage() {
   const { slug = '' } = useParams<{ slug: string }>();
-  const { addToCart, currency, catalog, categories } = useJewelryStore();
+  const { addToCart, currency, catalog, categories, authUser } = useJewelryStore();
+  const isAdmin = authUser?.role === 'admin';
 
   const [fetchedProduct, setFetchedProduct] = useState<JewelryProduct | null>(null);
   const [loadingProduct, setLoadingProduct] = useState(false);
@@ -352,17 +353,29 @@ export default function ConfiguratorPage() {
               </div>
             )}
 
+            {isAdmin && (
+              <div
+                className="p-3 rounded-lg border text-xs font-mono flex items-center gap-2"
+                style={{ borderColor: '#C5A880', color: '#7D5C25', backgroundColor: 'rgba(197,168,128,0.12)' }}
+              >
+                <AlertCircle size={14} />
+                <span>Admin preview mode — switch to a customer account to add items and place orders.</span>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={handleAddToCart}
-              disabled={product.stockQuantity === 0}
-              className="w-full rounded-xl flex items-center justify-center gap-2 px-6 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-50 shadow-md"
+              disabled={product.stockQuantity === 0 || isAdmin}
+              className="w-full rounded-xl flex items-center justify-center gap-2 px-6 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
               style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
             >
               <ShoppingBag size={15} />
-              {addedFeedback
-                ? 'Added to Bag!'
-                : `Add to Bag — ₹${totalPrice.toLocaleString('en-IN')}`}
+              {isAdmin
+                ? 'Admin Cannot Place Orders'
+                : addedFeedback
+                  ? 'Added to Bag!'
+                  : `Add to Bag — ₹${totalPrice.toLocaleString('en-IN')}`}
             </button>
           </div>
         </div>

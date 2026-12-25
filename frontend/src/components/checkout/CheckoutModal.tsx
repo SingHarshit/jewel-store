@@ -60,15 +60,19 @@ export default function CheckoutModal() {
     }
   }, [authUser]);
 
-  // Require real authentication whenever checkout modal is open
+  // Require real non-admin authentication whenever checkout modal is open
   useEffect(() => {
     if (!isCheckoutOpen || successOrder) return;
     const liveToken = token || localStorage.getItem('heirest-token');
     if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
       checkoutClose();
       openAuthModal('login', undefined, 'Please sign in to proceed to checkout and payment.');
+      return;
     }
-  }, [isCheckoutOpen, successOrder, isAuthenticated, token, checkoutClose, openAuthModal]);
+    if (authUser?.role === 'admin') {
+      checkoutClose();
+    }
+  }, [isCheckoutOpen, successOrder, isAuthenticated, token, authUser, checkoutClose, openAuthModal]);
 
   const subtotalUSD = cart.reduce((sum, item) => sum + item.priceUSD * item.quantity, 0);
   const finalTotalUSD = Math.max(0, subtotalUSD);
@@ -78,6 +82,11 @@ export default function CheckoutModal() {
     if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
       checkoutClose();
       openAuthModal('login', undefined, 'Please sign in to proceed to payment.');
+      return;
+    }
+
+    if (authUser?.role === 'admin') {
+      setErrorMessage('Admin accounts cannot place customer orders. Please use a customer account.');
       return;
     }
 

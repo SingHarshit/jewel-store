@@ -43,6 +43,9 @@ adminRoutes.patch('/pricing', adminPricingController.update);
 // Order Pipeline & Stages
 adminRoutes.get('/orders', adminOrdersController.getAll);
 adminRoutes.patch('/orders/:id/stage', adminOrdersController.updateStage);
+adminRoutes.post('/orders/:id/resend-email', adminOrdersController.resendEmail);
+adminRoutes.get('/email/status', adminOrdersController.emailStatus);
+adminRoutes.post('/email/test', adminOrdersController.sendTestEmail);
 adminRoutes.post('/vault/issue', adminOrdersController.issueVaultCertificate);
 
 // Storefront CMS
