@@ -1005,6 +1005,7 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
       style: product.style,
       shortDescription: product.shortDescription,
       price: product.price ?? product.baseCraftsmanshipFee,
+      compareAtPrice: product.compareAtPrice ?? null,
       baseCraftsmanshipFee: product.baseCraftsmanshipFee,
       metalWeightGrams: product.metalWeightGrams,
       availableMetals: product.availableMetals,
@@ -1292,6 +1293,7 @@ function ProductFormDrawer({
     style: product?.style ?? (initialConfigurable ? 'SL' : 'STD'),
     shortDescription: product?.shortDescription ?? '',
     price: product?.price ?? product?.baseCraftsmanshipFee ?? 250,
+    compareAtPrice: product?.compareAtPrice ?? null,
     baseCraftsmanshipFee: product?.baseCraftsmanshipFee ?? product?.price ?? 250,
     metalWeightGrams: product?.metalWeightGrams ?? (initialConfigurable ? 3.5 : 0),
     availableMetals: product?.availableMetals ?? (initialConfigurable ? ['14K', '18K'] : []),
@@ -1479,6 +1481,11 @@ function ProductFormDrawer({
     });
 
     const priceNum = Number(form.price ?? form.baseCraftsmanshipFee ?? 0);
+    const compareAtRaw = form.compareAtPrice;
+    const compareAtNum =
+      compareAtRaw !== null && compareAtRaw !== undefined && String(compareAtRaw) !== ''
+        ? Number(compareAtRaw)
+        : null;
     const laborNum = isJewelryMode ? Number(form.baseCraftsmanshipFee ?? priceNum) : priceNum;
 
     const payload: Partial<JewelryProduct> = {
@@ -1489,6 +1496,7 @@ function ProductFormDrawer({
       style: isJewelryMode ? (form.style || 'SL') : 'STD',
       shortDescription: (form.shortDescription ?? '').trim(),
       price: Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0,
+      compareAtPrice: compareAtNum !== null && Number.isFinite(compareAtNum) && compareAtNum > 0 ? compareAtNum : null,
       baseCraftsmanshipFee: Number.isFinite(laborNum) && laborNum >= 0 ? laborNum : 0,
       metalWeightGrams: isJewelryMode ? Number(form.metalWeightGrams || 0) : 0,
       isConfigurable: isJewelryMode,
@@ -1664,8 +1672,19 @@ function ProductFormDrawer({
               </>
             ) : (
               <>
-                <FormField label="Price (₹ INR) *">
-                  <input type="number" min={0} step="0.01" style={inputStyle} value={form.price ?? form.baseCraftsmanshipFee ?? ''} onChange={(e) => { update('price', Number(e.target.value)); update('baseCraftsmanshipFee', Number(e.target.value)); }} placeholder="999" />
+                <FormField label="Selling Price (₹ INR) *">
+                  <input type="number" min={0} step="0.01" style={inputStyle} value={form.price ?? form.baseCraftsmanshipFee ?? ''} onChange={(e) => { update('price', Number(e.target.value)); update('baseCraftsmanshipFee', Number(e.target.value)); }} placeholder="749" />
+                </FormField>
+                <FormField label="Original Price / MRP (₹ — optional discount)">
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    style={inputStyle}
+                    value={form.compareAtPrice ?? ''}
+                    onChange={(e) => update('compareAtPrice', e.target.value === '' ? null : Number(e.target.value))}
+                    placeholder="e.g. 1499 (shows % OFF)"
+                  />
                 </FormField>
                 <FormField label="Stock Quantity (optional)">
                   <input
@@ -1678,6 +1697,22 @@ function ProductFormDrawer({
                     placeholder="Leave blank if made to order"
                   />
                 </FormField>
+                {Number(form.compareAtPrice) > Number(form.price ?? form.baseCraftsmanshipFee ?? 0) && Number(form.price ?? form.baseCraftsmanshipFee ?? 0) > 0 && (
+                  <div className="flex items-end pb-1">
+                    <span
+                      style={{
+                        fontSize: '0.68rem',
+                        color: '#2D8A5A',
+                        border: '1px solid rgba(45,138,90,0.4)',
+                        backgroundColor: 'rgba(45,138,90,0.12)',
+                        padding: '7px 12px',
+                        borderRadius: 2,
+                      }}
+                    >
+                      Live badge: {Math.round(((Number(form.compareAtPrice) - Number(form.price ?? form.baseCraftsmanshipFee ?? 0)) / Number(form.compareAtPrice)) * 100)}% OFF
+                    </span>
+                  </div>
+                )}
               </>
             )}
           </div>

@@ -272,7 +272,7 @@ export const ordersService = {
           shippingAddress: payload.shippingAddress,
           orderNotes: payload.orderNotes || null,
           cadRenderApproved: false,
-          cadRenderUrl: `https://heirest.com/cad-renders/${orderNumber.toLowerCase()}`,
+          cadRenderUrl: `https://helioraelan.in/cad-renders/${orderNumber.toLowerCase()}`,
           estimatedCompletionDate: new Date(Date.now() + 21 * 86400000)
         }
       });

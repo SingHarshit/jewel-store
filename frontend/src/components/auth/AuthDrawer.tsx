@@ -554,7 +554,7 @@ function RegisterView({
   return (
     <div>
       <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', fontWeight: 300, color: 'var(--color-espresso)' }}>
-        Author Your Archive
+        Create Your Account
       </h2>
 
       {/* Benefits bar */}
@@ -563,7 +563,7 @@ function RegisterView({
           'Save unlimited 3D configurations',
           'Access your Digital Vault & IGI Certificates',
           'Track 8-stage bespoke crafting',
-          'Claim your @author handle',
+          'Claim your personal handle',
         ].map((b) => (
           <p key={b} className="text-[0.65rem] font-mono flex items-start gap-2" style={{ color: 'var(--color-stone)' }}>
             <span style={{ color: 'var(--color-champagne)' }}>✦</span>{b}
@@ -600,7 +600,7 @@ function RegisterView({
         </div>
 
         <div>
-          <label className="section-label block mb-1.5">@Author Handle</label>
+          <label className="section-label block mb-1.5">Username Handle</label>
           <input
             className="input-underline"
             value={handle}
@@ -608,7 +608,7 @@ function RegisterView({
             placeholder="indiemoxley"
           />
           <p className="mt-1 text-[0.6rem] font-mono" style={{ color: 'var(--color-champagne)' }}>
-            author {previewHandle}
+            {previewHandle}
           </p>
         </div>
 

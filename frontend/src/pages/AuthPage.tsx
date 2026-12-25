@@ -137,7 +137,7 @@ function EditorialPanel() {
           style={{ borderColor: 'rgba(197,168,128,0.3)', backgroundColor: 'rgba(197,168,128,0.06)' }}
         >
           <p className="text-[0.58rem] tracking-widest uppercase mb-3" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)' }}>
-            Community Authored Piece
+            Featured Design
           </p>
           {/* Simulated SVG ring */}
           <div className="flex items-center gap-4">
@@ -159,7 +159,7 @@ function EditorialPanel() {
                 Signature 5-Stone · 18K Rose Gold
               </p>
               <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.58rem', color: 'var(--color-champagne)', marginTop: 4 }}>
-                author @indiemoxley
+                @indiemoxley
               </p>
             </div>
           </div>
@@ -479,12 +479,12 @@ export default function AuthPage() {
             {view === 'register' && (
               <motion.div key="register" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
                 <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.4rem', fontWeight: 300, color: 'var(--color-espresso)' }}>
-                  Author Your Archive
+                  Create Your Account
                 </h1>
 
                 {/* Benefits */}
                 <div className="mt-3 mb-6 p-4" style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}>
-                  {['Save unlimited 3D configurations', 'Access your Digital Vault & IGI Certificates', 'Track 8-stage bespoke crafting', 'Claim your @author handle'].map((b) => (
+                  {['Save unlimited 3D configurations', 'Access your Digital Vault & IGI Certificates', 'Track 8-stage bespoke crafting', 'Personalized order updates'].map((b) => (
                     <p key={b} className="text-[0.65rem] font-mono flex items-start gap-2 mb-1" style={{ color: 'var(--color-stone)' }}>
                       <span style={{ color: 'var(--color-champagne)' }}>✦</span>{b}
                     </p>
@@ -518,9 +518,9 @@ export default function AuthPage() {
                     <input id="reg-email" type="email" className="input-underline" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} placeholder="your@email.com" required autoComplete="email" />
                   </div>
                   <div>
-                    <label className="section-label block mb-1.5">@Author Handle</label>
+                    <label className="section-label block mb-1.5">Username Handle</label>
                     <input id="reg-handle" className="input-underline" value={regHandle} onChange={(e) => setRegHandle(e.target.value.replace(/[^a-z0-9_]/gi, ''))} placeholder="indiemoxley" />
-                    <p className="mt-1 text-[0.6rem] font-mono" style={{ color: 'var(--color-champagne)' }}>author {previewHandle}</p>
+                    <p className="mt-1 text-[0.6rem] font-mono" style={{ color: 'var(--color-champagne)' }}>{previewHandle}</p>
                   </div>
                   <div>
                     <label className="section-label block mb-1.5">Password *</label>

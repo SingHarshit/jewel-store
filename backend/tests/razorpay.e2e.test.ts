@@ -235,7 +235,7 @@ describe('Razorpay Payment Gateway & Order Lifecycle E2E Suite', () => {
 
       expect(verifyRes.status).toBe(200);
       expect(verifyRes.body.order.sizingKitVoucherGenerated).toBeDefined();
-      expect(verifyRes.body.order.sizingKitVoucherGenerated).toContain('HEIREST-KIT-');
+      expect(verifyRes.body.order.sizingKitVoucherGenerated).toContain('HELIORA-KIT-');
 
       const generatedVoucher = verifyRes.body.order.sizingKitVoucherGenerated;
 

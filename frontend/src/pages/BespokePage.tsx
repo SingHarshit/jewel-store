@@ -176,7 +176,7 @@ export default function BespokePage() {
           <p className="section-label mb-4" style={{ color: 'var(--color-champagne)' }}>Bespoke Commission</p>
           <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '4rem', color: 'var(--color-alabaster)', fontWeight: 300, lineHeight: 1.1 }}>
             One-of-a-kind.<br />
-            <em style={{ color: 'var(--color-champagne)' }}>Authored entirely by you.</em>
+            <em style={{ color: 'var(--color-champagne)' }}>Crafted entirely for you.</em>
           </h1>
           <p className="mt-6 max-w-xl mx-auto leading-relaxed" style={{ color: 'rgba(243,241,236,0.65)', fontFamily: 'var(--font-sans)' }}>
             For pieces beyond our configurator — heirloom resets, rare stones, or truly one-of-one commissions.

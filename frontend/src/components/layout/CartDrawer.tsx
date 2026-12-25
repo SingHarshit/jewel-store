@@ -104,7 +104,7 @@ export default function CartDrawer() {
                     Your bag is empty
                   </p>
                   <p className="text-sm" style={{ color: 'var(--color-stone)' }}>
-                    Begin with the Configurator to author your piece.
+                    Explore the collection to find your next piece.
                   </p>
                   <Link
                     to="/collections/all"

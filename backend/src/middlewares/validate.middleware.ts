@@ -7,7 +7,18 @@ export const validate =
   (req, _res, next) => {
     const result = schema.safeParse(req[source]);
     if (!result.success) {
-      return next(new ApiError(400, 'Validation failed', result.error.flatten()));
+      const fieldErrors: Record<string, string[]> = {};
+      const formErrors: string[] = [];
+      for (const issue of result.error.issues) {
+        const key = issue.path.length > 0 ? issue.path.map(String).join('.') : '';
+        if (key) {
+          if (!fieldErrors[key]) fieldErrors[key] = [];
+          fieldErrors[key].push(issue.message);
+        } else {
+          formErrors.push(issue.message);
+        }
+      }
+      return next(new ApiError(400, 'Validation failed', { formErrors, fieldErrors }));
     }
     req[source] = result.data;
     next();

@@ -187,7 +187,7 @@ export const paymentService = {
     let sizingKitVoucherGenerated: string | null = null;
     if (hasSizingKit && order.userId) {
       // Generate a personalized $19 voucher code
-      sizingKitVoucherGenerated = `HEIREST-KIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      sizingKitVoucherGenerated = `HELIORA-KIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
       await prisma.user.update({
         where: { id: order.userId },
         data: {

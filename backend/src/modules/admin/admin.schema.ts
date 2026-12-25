@@ -91,6 +91,10 @@ const productFieldsSchema = z.object({
   style: z.string().trim().max(40).optional(),
   shortDescription: z.string().trim().max(2000).optional(),
   price: z.coerce.number().min(0).optional(),
+  compareAtPrice: z.preprocess(
+    (val) => (val === '' || val === undefined ? undefined : val),
+    z.coerce.number().min(0).nullable().optional()
+  ),
   baseCraftsmanshipFee: z.coerce.number().min(0).optional(),
   metalWeightGrams: z.coerce.number().min(0).optional(),
   availableMetals: z.array(z.string()).optional(),

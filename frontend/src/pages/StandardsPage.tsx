@@ -261,10 +261,10 @@ export default function StandardsPage() {
       <section className="py-20 text-center" style={{ backgroundColor: 'var(--color-espresso)' }}>
         <div className="max-w-screen-xl mx-auto px-8 md:px-16">
           <h2 className="font-serif text-4xl md:text-5xl mb-6" style={{ color: 'var(--color-alabaster)' }}>
-            Ready to author your piece?
+            Ready to design your piece?
           </h2>
           <p className="mb-10 text-base" style={{ color: 'var(--color-champagne-light)' }}>
-            Every standard above is applied to every piece \u2014 regardless of price point.
+            Every standard above is applied to every piece — regardless of price point.
           </p>
           <Link
             to="/collections/rings"

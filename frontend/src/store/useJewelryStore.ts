@@ -362,7 +362,7 @@ export const useJewelryStore = create<JewelryStore>()(
 
         const sku = isConfigurable
           ? encodeSkuFromConfig(config)
-          : product.sku || `${product.category}-${product.slug.toUpperCase()}`;
+          : (product.sku || `${product.category}-${product.slug.toUpperCase().replace(/[^A-Z0-9-]+/g, '').slice(0, 48)}`).slice(0, 120);
 
         const priceUSD = isConfigurable
           ? calculatePriceUSDWithRates(

@@ -1,11 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X, Search } from 'lucide-react';
-import { formatPrice } from '../utils/pricingEngine';
 import { useJewelryStore } from '../store/useJewelryStore';
 import { METAL_COLOR_LABELS } from '../utils/skuEngine';
 import { getPrimaryProductImage } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
+import PriceDisplay, { getDiscountInfo } from '../components/common/PriceDisplay';
 import type { JewelryProduct, MetalColor, StoneCut, SettingStyle } from '../types/jewelry';
 
 // ─── Filter definitions ──────────────────────────────────────
@@ -455,6 +455,7 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
   const isConfigurable = product.isConfigurable !== false;
   const productHref = isConfigurable ? `/configure/${product.slug}` : `/products/${product.slug}`;
   const displayPrice = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
+  const { hasDiscount, discountPercent } = getDiscountInfo(displayPrice, product.compareAtPrice);
 
   const metalSwatchColors: Record<MetalColor, string> = {
     YG: '#C5A848',
@@ -465,29 +466,34 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
 
   return (
     <div
-      className="group border transition-all"
+      className="group rounded-xl overflow-hidden border transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(20,20,19,0.08)]"
       style={{
         borderColor: hovered ? 'var(--color-champagne)' : 'var(--color-hairline)',
-        backgroundColor: 'var(--color-alabaster)',
+        backgroundColor: '#FFFFFF',
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* Image area */}
+      {/* Image area (full-bleed square, zero empty border) */}
       <div
-        className="aspect-square relative overflow-hidden flex items-center justify-center p-2"
-        style={{ backgroundColor: getPrimaryProductImage(product) ? '#FFFFFF' : product.imagePlaceholderColor + '18' }}
+        className="aspect-square relative overflow-hidden flex items-center justify-center"
+        style={{ backgroundColor: getPrimaryProductImage(product) ? '#FAF9F6' : product.imagePlaceholderColor + '18' }}
       >
         {/* Badges */}
-        <div className="absolute top-3 left-3 z-10 flex gap-1.5">
+        <div className="absolute top-3 left-3 z-10 flex flex-wrap gap-1.5">
           {product.isNew && (
-            <span className="sku-badge" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)', borderColor: 'var(--color-espresso)' }}>
+            <span className="px-2 py-0.5 rounded-full text-[0.6rem] font-semibold uppercase tracking-wider shadow-sm" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}>
               New
             </span>
           )}
           {product.isBestseller && (
-            <span className="sku-badge" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}>
+            <span className="px-2 py-0.5 rounded-full text-[0.6rem] font-semibold uppercase tracking-wider shadow-sm" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)' }}>
               Bestseller
+            </span>
+          )}
+          {hasDiscount && (
+            <span className="px-2 py-0.5 rounded-full text-[0.6rem] font-bold uppercase tracking-wide shadow-sm" style={{ backgroundColor: '#157A43', color: '#FFFFFF' }}>
+              {discountPercent}% OFF
             </span>
           )}
         </div>
@@ -496,7 +502,7 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
         <ProductImage
           src={getPrimaryProductImage(product)}
           alt={product.name}
-          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           fallback={
             <div
               className="w-24 h-24 rounded-full transition-transform duration-500 group-hover:scale-110"
@@ -560,14 +566,18 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
           <div className="sku-badge mt-2">{product.sku}</div>
         ) : null}
 
-        <div className="flex items-center justify-between mt-3">
-          <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', color: 'var(--color-espresso)' }}>
-            {isConfigurable ? `From ${formatPrice(displayPrice, currency as any)}` : formatPrice(displayPrice, currency as any)}
-          </p>
+        <div className="mt-3 space-y-2">
+          <PriceDisplay
+            price={displayPrice}
+            compareAtPrice={product.compareAtPrice}
+            currency={currency as any}
+            prefix={isConfigurable ? 'From ' : ''}
+            size="card"
+          />
           <Link
             to={productHref}
-            className="text-[0.65rem] tracking-widest uppercase font-mono transition-opacity hover:opacity-60"
-            style={{ color: 'var(--color-champagne)' }}
+            className="inline-flex text-[0.65rem] tracking-widest uppercase font-mono transition-opacity hover:opacity-60"
+            style={{ color: 'var(--color-champagne-dark)' }}
           >
             {isConfigurable ? 'Configure →' : 'Explore →'}
           </Link>

@@ -122,6 +122,10 @@ export function serializeProduct(
   return {
     ...product,
     price: basePrice,
+    compareAtPrice:
+      product.compareAtPrice !== null && product.compareAtPrice !== undefined
+        ? Number(product.compareAtPrice)
+        : null,
     baseCraftsmanshipFee: Number(product.baseCraftsmanshipFee),
     metalWeightGrams: Number(product.metalWeightGrams),
     availableCaratWeights: (product.availableCaratWeights ?? []).map((w) => Number(w)),

@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PRESS_QUOTES } from '../data/mockCatalog';
-import { formatPrice } from '../utils/pricingEngine';
 import { getPrimaryProductImage, resolveImageUrl } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
+import PriceDisplay, { getDiscountInfo } from '../components/common/PriceDisplay';
 import { useJewelryStore } from '../store/useJewelryStore';
 
 interface HeroSlide {
@@ -16,6 +16,7 @@ interface HeroSlide {
   imageUrl?: string;
   productName?: string;
   productPrice?: number;
+  compareAtPrice?: number | null;
   productCount: number;
   isConfigurable?: boolean;
   href: string;
@@ -109,6 +110,7 @@ export default function HomePage() {
         imageUrl,
         productName: featured?.name,
         productPrice: featured ? Number(featured.price ?? featured.baseCraftsmanshipFee ?? 0) : undefined,
+        compareAtPrice: featured?.compareAtPrice ?? null,
         productCount: catProducts.length,
         isConfigurable: featured?.isConfigurable !== false,
         href: `/collections/${cat.slug}`,
@@ -142,6 +144,7 @@ export default function HomePage() {
           imageUrl: getPrimaryProductImage(product),
           productName: product.name,
           productPrice: Number(product.price ?? product.baseCraftsmanshipFee ?? 0),
+          compareAtPrice: product.compareAtPrice ?? null,
           productCount: entry.totalCount,
           isConfigurable: isConfig,
           href: isConfig ? `/configure/${product.slug}` : `/products/${product.slug}`,
@@ -374,14 +377,13 @@ export default function HomePage() {
                             </p>
                             <div className="flex items-center gap-2.5 mt-0.5 flex-wrap">
                               {currentSlide.productPrice !== undefined && currentSlide.productPrice > 0 ? (
-                                <span
-                                  className="text-sm font-medium"
-                                  style={{ color: 'var(--color-espresso)' }}
-                                >
-                                  {currentSlide.isConfigurable
-                                    ? `From ${formatPrice(currentSlide.productPrice, currency)}`
-                                    : formatPrice(currentSlide.productPrice, currency)}
-                                </span>
+                                <PriceDisplay
+                                  price={currentSlide.productPrice}
+                                  compareAtPrice={currentSlide.compareAtPrice}
+                                  currency={currency}
+                                  prefix={currentSlide.isConfigurable ? 'From ' : ''}
+                                  size="hero"
+                                />
                               ) : (
                                 <span
                                   className="text-[0.65rem] tracking-[0.12em] uppercase font-mono"
@@ -669,35 +671,44 @@ export default function HomePage() {
         <div className="max-w-screen-xl mx-auto">
           <div className="flex items-end justify-between mb-10">
             <div>
-              <p className="section-label mb-2">Most Authored</p>
+              <p className="section-label mb-2">Most Loved</p>
               <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                Community Favourites
+                Customer Favourites
               </h2>
             </div>
             <Link to="/collections/all" className="section-label hover:opacity-60 transition-opacity flex items-center gap-2" style={{ color: 'var(--color-stone)' }}>
               Full Collection <ArrowRight size={12} />
             </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {featuredProducts.map((product) => {
-              const displayPrice = product.price ?? product.baseCraftsmanshipFee;
+              const displayPrice = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
               const isConfigurable = product.isConfigurable !== false;
               const productHref = isConfigurable ? `/configure/${product.slug}` : `/products/${product.slug}`;
+              const { hasDiscount, discountPercent } = getDiscountInfo(displayPrice, product.compareAtPrice);
               return (
                 <Link
                   key={product.id}
                   to={productHref}
-                  className="group block border transition-all hover:border-[var(--color-champagne)]"
-                  style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
+                  className="group block rounded-xl overflow-hidden border transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(20,20,19,0.08)] hover:border-[var(--color-champagne)]"
+                  style={{ borderColor: 'var(--color-hairline)', backgroundColor: '#FFFFFF' }}
                 >
                   <div
-                    className="aspect-square flex items-center justify-center overflow-hidden p-2"
-                    style={{ backgroundColor: getPrimaryProductImage(product) ? '#FFFFFF' : product.imagePlaceholderColor + '18' }}
+                    className="relative aspect-square flex items-center justify-center overflow-hidden"
+                    style={{ backgroundColor: getPrimaryProductImage(product) ? '#FAF9F6' : product.imagePlaceholderColor + '18' }}
                   >
+                    {hasDiscount && (
+                      <span
+                        className="absolute top-3 left-3 z-10 px-2 py-0.5 rounded-full text-[0.6rem] font-bold uppercase tracking-wide shadow-sm"
+                        style={{ backgroundColor: '#157A43', color: '#FFFFFF' }}
+                      >
+                        {discountPercent}% OFF
+                      </span>
+                    )}
                     <ProductImage
                       src={getPrimaryProductImage(product)}
                       alt={product.name}
-                      className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                       fallback={
                         <div
                           className="w-24 h-24 rounded-full transition-transform group-hover:scale-110"
@@ -706,17 +717,20 @@ export default function HomePage() {
                       }
                     />
                   </div>
-                  <div className="p-4">
+                  <div className="p-4 space-y-2">
                     {product.isBestseller && (
-                      <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>Bestseller</p>
+                      <p className="text-[0.6rem] uppercase tracking-wider font-semibold" style={{ color: '#8A6F45' }}>★ Bestseller</p>
                     )}
-                    <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+                    <p className="line-clamp-2 text-[0.95rem] font-medium leading-snug" style={{ color: 'var(--color-espresso)' }}>
                       {product.name}
                     </p>
-                    <p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-stone)' }}>{product.shortDescription}</p>
-                    <p className="mt-3" style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: 'var(--color-espresso)' }}>
-                      {isConfigurable ? `From ${formatPrice(displayPrice, currency)}` : formatPrice(displayPrice, currency)}
-                    </p>
+                    <PriceDisplay
+                      price={displayPrice}
+                      compareAtPrice={product.compareAtPrice}
+                      currency={currency}
+                      prefix={isConfigurable ? 'From ' : ''}
+                      size="card"
+                    />
                   </div>
                 </Link>
               );
@@ -844,7 +858,7 @@ export default function HomePage() {
       <section className="py-24 px-4 text-center" style={{ backgroundColor: 'var(--color-alabaster)' }}>
         <p className="section-label mb-4">Begin Your Commission</p>
         <h2 className="mb-6" style={{ fontFamily: 'var(--font-serif)', fontSize: '3.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-          What will you author?
+          What catches your eye?
         </h2>
         <p className="max-w-md mx-auto mb-10 leading-relaxed" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
           Configure your piece online. Approve the 3D CAD render. Receive your heirloom.

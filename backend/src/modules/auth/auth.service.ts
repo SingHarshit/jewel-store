@@ -46,7 +46,7 @@ export const authService = {
         authorHandle: handle.startsWith('@') ? handle : `@${handle}`,
         role: Role.CUSTOMER,
         membershipTier: 'Private Client',
-        sizingKitVoucherCode: `HEIREST-KIT-${Math.floor(10 + Math.random() * 90)}`
+        sizingKitVoucherCode: `HELIORA-KIT-${Math.floor(10 + Math.random() * 90)}`
       },
       select: {
         id: true,
@@ -140,7 +140,7 @@ export const authService = {
           authorHandle: handle,
           role: Role.CUSTOMER,
           membershipTier: 'Private Client',
-          sizingKitVoucherCode: `HEIREST-KIT-${Math.floor(10 + Math.random() * 90)}`
+          sizingKitVoucherCode: `HELIORA-KIT-${Math.floor(10 + Math.random() * 90)}`
         }
       });
     }
@@ -196,7 +196,7 @@ export const authService = {
           avatarUrl: payload.picture,
           role: Role.CUSTOMER,
           membershipTier: 'Private Client',
-          sizingKitVoucherCode: `HEIREST-KIT-${Math.floor(10 + Math.random() * 90)}`
+          sizingKitVoucherCode: `HELIORA-KIT-${Math.floor(10 + Math.random() * 90)}`
         }
       });
     } else if ((!user.avatarUrl && payload.picture) || (!user.firstName && payload.given_name) || (!user.lastName && payload.family_name)) {

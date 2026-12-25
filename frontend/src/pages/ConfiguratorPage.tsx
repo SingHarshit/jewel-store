@@ -4,6 +4,8 @@ import { ShoppingBag, Bookmark, Info, X, Check, Plus, Minus, PackageCheck, Alert
 import { motion, AnimatePresence } from 'framer-motion';
 import JewelryViewport from '../components/configurator/JewelryViewport';
 import ProductImage from '../components/common/ProductImage';
+import PriceDisplay from '../components/common/PriceDisplay';
+import ProductDescriptionCard from '../components/common/ProductDescriptionCard';
 import { getProductGalleryImages } from '../utils/productImages';
 import { productsApi } from '../services/api';
 import {
@@ -334,45 +336,68 @@ export default function ConfiguratorPage() {
           <span style={{ color: 'var(--color-espresso)' }}>{product.name}</span>
         </nav>
 
-        <div className="grid lg:grid-cols-2 gap-8 xl:gap-14">
-          {/* Left: Flipkart-style multi-image gallery (fit-to-page, uncropped) */}
-          <FlipkartProductGallery
-            images={galleryImages}
-            activeIdx={activeImageIdx}
-            onSelectIdx={setActiveImageIdx}
-            productName={product.name}
-            categoryName={categoryName}
-            placeholderColor={product.imagePlaceholderColor}
-            isNew={product.isNew}
-            isBestseller={product.isBestseller}
-          />
+        <div className="grid lg:grid-cols-2 gap-8 xl:gap-12 items-start">
+          {/* Left: Flipkart-style multi-image gallery (sticky, edge-to-edge fill) */}
+          <div className="lg:sticky lg:top-24 self-start w-full">
+            <FlipkartProductGallery
+              images={galleryImages}
+              activeIdx={activeImageIdx}
+              onSelectIdx={setActiveImageIdx}
+              productName={product.name}
+              categoryName={categoryName}
+              placeholderColor={product.imagePlaceholderColor}
+              isNew={product.isNew}
+              isBestseller={product.isBestseller}
+            />
+          </div>
 
           {/* Right: Product Details & Add to Bag */}
           <div className="space-y-6">
-            <div>
-              <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>
-                {categoryName}
-              </p>
-              <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.75rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+            <div className="space-y-4">
+              <div className="flex items-center flex-wrap gap-2">
+                <span
+                  className="px-2.5 py-1 rounded-full text-[0.62rem] font-mono uppercase tracking-[0.14em]"
+                  style={{
+                    backgroundColor: 'rgba(197,168,128,0.16)',
+                    color: '#8A6F45',
+                  }}
+                >
+                  {categoryName}
+                </span>
+                {product.isBestseller && (
+                  <span
+                    className="px-2.5 py-1 rounded-full text-[0.62rem] font-semibold uppercase tracking-wider"
+                    style={{ backgroundColor: '#141413', color: '#C5A880' }}
+                  >
+                    ★ Trending Pick
+                  </span>
+                )}
+              </div>
+
+              <h1
+                className="text-2xl sm:text-3xl leading-snug tracking-tight"
+                style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-espresso)', fontWeight: 500 }}
+              >
                 {product.name}
               </h1>
 
-              <div className="flex items-baseline gap-3 mt-4">
-                <span style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                  {formatPrice(unitPriceUSD, currency)}
-                </span>
-                <span className="text-xs font-mono" style={{ color: 'var(--color-stone)' }}>
-                  or 4× {formatBNPL(unitPriceUSD, currency)}
-                </span>
-              </div>
+              <PriceDisplay
+                price={unitPriceUSD}
+                compareAtPrice={product.compareAtPrice}
+                currency={currency}
+                size="detail"
+                showBnpl
+                showSavingsBar
+              />
 
               {product.sku && (
-                <div className="sku-badge mt-3">{product.sku}</div>
+                <div className="sku-badge">{product.sku}</div>
               )}
 
-              <p className="mt-5 leading-relaxed text-base" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)', fontWeight: 300 }}>
-                {product.shortDescription}
-              </p>
+              <ProductDescriptionCard
+                description={product.shortDescription}
+                categoryName={categoryName}
+              />
             </div>
 
             {product.stockQuantity !== null && product.stockQuantity !== undefined && (
@@ -580,7 +605,7 @@ export default function ConfiguratorPage() {
             style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}
           >
             <div>
-              <p className="section-label mb-0.5">Authored SKU</p>
+              <p className="section-label mb-0.5">Unique SKU</p>
               <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--color-espresso)', letterSpacing: '0.1em' }}>
                 {sku}
               </p>
@@ -979,10 +1004,10 @@ function FlipkartProductGallery({
   const activeUrl = images[safeIdx]?.url;
 
   return (
-    <div className="flex flex-col-reverse sm:flex-row gap-3">
+    <div className="flex flex-col-reverse sm:flex-row gap-3 items-start w-full">
       {/* Thumbnail rail (vertical on desktop, horizontal on mobile) */}
       {images.length > 1 && (
-        <div className="flex sm:flex-col gap-2 overflow-x-auto sm:overflow-y-auto sm:max-h-[480px] flex-shrink-0 pb-1 sm:pb-0">
+        <div className="flex sm:flex-col gap-2.5 overflow-x-auto sm:overflow-y-auto sm:max-h-[540px] flex-shrink-0 pb-1 sm:pb-0">
           {images.map((img, idx) => {
             const isActive = safeIdx === idx;
             return (
@@ -991,17 +1016,17 @@ function FlipkartProductGallery({
                 type="button"
                 onClick={() => onSelectIdx(idx)}
                 onMouseEnter={() => onSelectIdx(idx)}
-                className="w-16 h-16 flex-shrink-0 border p-1 bg-white transition-all flex items-center justify-center"
+                className="w-16 h-16 sm:w-[74px] sm:h-[74px] flex-shrink-0 border rounded-lg overflow-hidden bg-white transition-all flex items-center justify-center"
                 style={{
                   borderColor: isActive ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                  boxShadow: isActive ? '0 0 0 1px var(--color-espresso)' : 'none',
+                  boxShadow: isActive ? '0 0 0 1.5px var(--color-espresso)' : 'none',
                 }}
                 aria-label={`View ${img.label}`}
               >
                 <ProductImage
                   src={img.url}
                   alt={`${productName} ${img.label}`}
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover"
                   fallback={<div className="w-full h-full" style={{ backgroundColor: placeholderColor + '35' }} />}
                 />
               </button>
@@ -1010,18 +1035,18 @@ function FlipkartProductGallery({
         </div>
       )}
 
-      {/* Main uncropped fit-to-page image container */}
+      {/* Main full-bleed square image container (no empty vertical gaps) */}
       <div
-        className="flex-1 aspect-square flex items-center justify-center overflow-hidden border relative p-3"
+        className="flex-1 w-full aspect-square rounded-2xl flex items-center justify-center overflow-hidden border relative"
         style={{
-          backgroundColor: activeUrl ? '#FFFFFF' : placeholderColor + '18',
+          backgroundColor: activeUrl ? '#FAF9F6' : placeholderColor + '18',
           borderColor: 'var(--color-hairline)',
         }}
       >
         <ProductImage
           src={activeUrl}
           alt={productName}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-cover"
           fallback={
             fallbackNode ?? (
               <div className="flex flex-col items-center gap-4 p-8 text-center">
@@ -1038,14 +1063,14 @@ function FlipkartProductGallery({
         />
 
         {/* Badges */}
-        <div className="absolute top-3 left-3 flex gap-2">
+        <div className="absolute top-3.5 left-3.5 flex gap-2 z-10">
           {isNew && (
-            <span className="sku-badge" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)', borderColor: 'var(--color-espresso)' }}>
-              New
+            <span className="px-2.5 py-1 rounded-full text-[0.62rem] font-semibold uppercase tracking-wider shadow-sm" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}>
+              New Drop
             </span>
           )}
           {isBestseller && (
-            <span className="sku-badge" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}>
+            <span className="px-2.5 py-1 rounded-full text-[0.62rem] font-semibold uppercase tracking-wider shadow-sm" style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)' }}>
               Bestseller
             </span>
           )}
@@ -1057,7 +1082,7 @@ function FlipkartProductGallery({
             <button
               type="button"
               onClick={() => onSelectIdx((safeIdx - 1 + images.length) % images.length)}
-              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center border bg-white/90 hover:bg-white transition-colors shadow-sm"
+              className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center border bg-white/90 hover:bg-white transition-all shadow-md"
               style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
               aria-label="Previous image"
             >
@@ -1066,14 +1091,14 @@ function FlipkartProductGallery({
             <button
               type="button"
               onClick={() => onSelectIdx((safeIdx + 1) % images.length)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center border bg-white/90 hover:bg-white transition-colors shadow-sm"
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center border bg-white/90 hover:bg-white transition-all shadow-md"
               style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
               aria-label="Next image"
             >
               <ChevronRight size={16} />
             </button>
             <span
-              className="absolute bottom-3 right-3 px-2 py-0.5 text-[0.65rem] border bg-white/90"
+              className="absolute bottom-3.5 right-3.5 px-2.5 py-1 rounded-full text-[0.65rem] font-mono border bg-white/90 shadow-sm"
               style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
             >
               {safeIdx + 1} / {images.length}

@@ -33,17 +33,17 @@ const shippingAddressSchema = z
   });
 
 const checkoutItemSchema = z.object({
-  id: z.string().trim().max(120).optional(),
-  productId: z.string().trim().min(1, 'Product ID is required').max(120),
-  productName: z.string().trim().max(200).optional(),
-  productSlug: z.string().trim().max(200).optional(),
-  sku: z.string().trim().max(120).optional(),
-  imageUrl: z.string().trim().max(2048).optional(),
+  id: z.string().trim().max(200).optional(),
+  productId: z.string().trim().min(1, 'Product ID is required').max(200),
+  productName: z.string().trim().max(350).optional(),
+  productSlug: z.string().trim().max(350).optional(),
+  sku: z.string().trim().max(300).optional(),
+  imageUrl: z.string().trim().max(4096).optional(),
   isConfigurable: z.boolean().optional(),
   priceUSD: z.coerce.number().min(0).optional(),
   totalPrice: z.coerce.number().min(0).optional(),
   quantity: z.coerce.number().int('Quantity must be a whole number').min(1).max(100).default(1),
-  engraving: z.string().trim().max(120).optional(),
+  engraving: z.string().trim().max(250).optional(),
   selectedOptions: z.record(z.string(), z.any()).optional(),
   config: z.record(z.string(), z.any()).optional()
 });

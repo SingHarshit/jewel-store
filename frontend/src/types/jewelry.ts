@@ -103,6 +103,7 @@ export interface JewelryProduct {
   style: JewelryStyle;
   defaultConfig: JewelryConfig;
   price?: number;
+  compareAtPrice?: number | null;
   baseCraftsmanshipFee: number; // USD (or base retail price for non-jewelry)
   availableMetals: MetalPurity[];
   availableMetalColors: MetalColor[];
@@ -412,6 +413,7 @@ export interface AdminProductInput {
   style?: JewelryStyle;
   shortDescription: string;
   price?: number;
+  compareAtPrice?: number | null;
   baseCraftsmanshipFee: number;
   metalWeightGrams?: number;
   availableMetals?: MetalPurity[];

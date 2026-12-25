@@ -70,7 +70,7 @@ function CertificateModal({ item, onClose }: { item: VaultItem; onClose: () => v
         <div className="p-6 space-y-6">
           {/* SKU */}
           <div>
-            <p className="section-label mb-2">Authored SKU</p>
+            <p className="section-label mb-2">Product SKU</p>
             <div className="sku-badge">{item.sku}</div>
           </div>
 
@@ -464,7 +464,7 @@ export default function AccountPage() {
 
                   {/* Info */}
                   <div className="flex-1 min-w-0">
-                    <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>{design.authorHandle}</p>
+                    <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>Saved Configuration</p>
                     <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
                       {design.productName}
                     </p>

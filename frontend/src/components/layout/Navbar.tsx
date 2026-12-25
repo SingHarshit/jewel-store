@@ -5,13 +5,13 @@ import {
   BookOpen, Archive, Package, Ruler, Sparkles, Shield, Menu, X,
 } from 'lucide-react';
 import { useJewelryStore } from '../../store/useJewelryStore';
-import type { MembershipTier } from '../../types/jewelry';
 
 // ── Tier pill colours ─────────────────────────────────────────
-const TIER_COLORS: Record<MembershipTier, { bg: string; text: string }> = {
+const TIER_COLORS: Record<string, { bg: string; text: string }> = {
   'Private Client':  { bg: 'rgba(197,168,128,0.12)', text: '#C5A880' },
   'Collector':       { bg: 'rgba(197,168,128,0.22)', text: '#A8895E' },
   'Founding Author': { bg: 'rgba(20,20,19,0.08)',    text: '#141413' },
+  'Founding Member': { bg: 'rgba(20,20,19,0.08)',    text: '#141413' },
 };
 
 const JEWELRY_SECONDARY_LINKS: Record<string, { heading: string; links: { label: string; href: string }[] }> = {
@@ -368,15 +368,15 @@ export default function Navbar() {
                     {userInitials}
                   </div>
                   <div className="hidden md:block text-left">
-                    <p className="text-[0.62rem] tracking-wide font-mono" style={{ color: 'var(--color-espresso)' }}>
-                      {authUser.authorHandle}
+                    <p className="text-[0.65rem] tracking-wide font-medium" style={{ color: 'var(--color-espresso)' }}>
+                      {authUser.firstName || authUser.email.split('@')[0]}
                     </p>
                     {tierColors && (
                       <span
                         className="text-[0.52rem] tracking-widest uppercase font-mono px-1.5 py-0.5 rounded-sm"
                         style={{ backgroundColor: tierColors.bg, color: tierColors.text }}
                       >
-                        {authUser.membershipTier}
+                        {authUser.membershipTier === 'Founding Author' ? 'Founding Member' : authUser.membershipTier}
                       </span>
                     )}
                   </div>

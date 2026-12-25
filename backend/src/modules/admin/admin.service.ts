@@ -317,6 +317,10 @@ export const adminService = {
         style: data.style || (isConfigurable ? 'SL' : 'STD'),
         shortDescription: data.shortDescription ?? '',
         price: effectivePrice,
+        compareAtPrice:
+          data.compareAtPrice !== undefined && data.compareAtPrice !== null && data.compareAtPrice !== ''
+            ? Number(data.compareAtPrice)
+            : null,
         baseCraftsmanshipFee:
           data.baseCraftsmanshipFee !== undefined
             ? Number(data.baseCraftsmanshipFee)
@@ -436,6 +440,14 @@ export const adminService = {
         ...(data.style !== undefined ? { style: data.style } : {}),
         ...(data.shortDescription !== undefined ? { shortDescription: data.shortDescription } : {}),
         ...(data.price !== undefined ? { price: Number(data.price) } : {}),
+        ...(data.compareAtPrice !== undefined
+          ? {
+              compareAtPrice:
+                data.compareAtPrice === null || data.compareAtPrice === ''
+                  ? null
+                  : Number(data.compareAtPrice)
+            }
+          : {}),
         ...(data.baseCraftsmanshipFee !== undefined
           ? { baseCraftsmanshipFee: Number(data.baseCraftsmanshipFee) }
           : data.price !== undefined && !product.isConfigurable

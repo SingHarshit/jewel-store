@@ -652,7 +652,7 @@ export default function CheckoutModal() {
                             type="text"
                             value={voucherInput}
                             onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-                            placeholder="e.g. HEIREST-KIT-19"
+                            placeholder="e.g. HELIORA-KIT-19"
                             className="input-underline text-xs uppercase font-mono"
                           />
                           <button
