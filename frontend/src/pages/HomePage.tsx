@@ -1,12 +1,27 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronRight, Heart } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { ArrowRight, ChevronLeft, ChevronRight, Heart } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { COMMUNITY_DESIGNS, PRESS_QUOTES } from '../data/mockCatalog';
 import { formatPrice } from '../utils/pricingEngine';
 import { getPrimaryProductImage, resolveImageUrl } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
 import { useJewelryStore } from '../store/useJewelryStore';
+
+interface HeroSlide {
+  id: string;
+  categoryName: string;
+  categorySlug: string;
+  accentColor: string;
+  imageUrl?: string;
+  productName?: string;
+  productPrice?: number;
+  productCount: number;
+  isConfigurable?: boolean;
+  href: string;
+}
+
+const HERO_SLIDE_INTERVAL_MS = 3800;
 
 // ─── Standards tabs ───────────────────────────────────────────
 const STANDARDS = [
@@ -42,6 +57,9 @@ const STANDARDS = [
 
 export default function HomePage() {
   const [activeStandard, setActiveStandard] = useState(0);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState(1);
+  const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const [heroMediaFailed, setHeroMediaFailed] = useState<string | null>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
   const { currency, categories, catalog, cmsSettings } = useJewelryStore();
@@ -53,10 +71,115 @@ export default function HomePage() {
   const isHeroVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(heroMediaUrl);
   const showCustomHeroMedia = Boolean(heroMediaUrl) && heroMediaFailed !== heroMediaUrl;
 
-  const activeCategories = categories.filter((c) => c.isActive !== false);
-  const activeProducts = catalog.filter((p) => p.isActive !== false);
+  const activeCategories = useMemo(
+    () => categories.filter((c) => c.isActive !== false),
+    [categories]
+  );
+  const activeProducts = useMemo(
+    () => catalog.filter((p) => p.isActive !== false),
+    [catalog]
+  );
   const bestsellers = activeProducts.filter((p) => p.isBestseller).slice(0, 4);
   const featuredProducts = bestsellers.length > 0 ? bestsellers : activeProducts.slice(0, 4);
+
+  // Build sliding flashcard deck covering every active category + featured products
+  const heroSlides = useMemo<HeroSlide[]>(() => {
+    const slides: HeroSlide[] = [];
+    const seenProductIds = new Set<string>();
+    const perCategoryProducts = new Map<string, typeof activeProducts>();
+
+    // First pass: guarantee every active category has a featured flashcard
+    for (const cat of activeCategories) {
+      const catProducts = activeProducts.filter(
+        (p) =>
+          p.categoryId === cat.id ||
+          p.category.toUpperCase() === cat.code.toUpperCase()
+      );
+      perCategoryProducts.set(cat.id, catProducts);
+
+      const featured = catProducts.find((p) => Boolean(getPrimaryProductImage(p))) ?? catProducts[0];
+      if (featured) seenProductIds.add(featured.id);
+
+      const productImg = featured ? getPrimaryProductImage(featured) : undefined;
+      const imageUrl = cat.imageUrl?.trim() || productImg || undefined;
+
+      slides.push({
+        id: `cat-${cat.id}`,
+        categoryName: cat.name,
+        categorySlug: cat.slug,
+        accentColor: cat.accentColor || '#C5A880',
+        imageUrl,
+        productName: featured?.name,
+        productPrice: featured ? Number(featured.price ?? featured.baseCraftsmanshipFee ?? 0) : undefined,
+        productCount: catProducts.length,
+        isConfigurable: featured?.isConfigurable !== false,
+        href: `/collections/${cat.slug}`,
+      });
+    }
+
+    // Second pass: round-robin additional products that have images so customers see variety
+    const extraQueues = activeCategories
+      .map((cat) => ({
+        cat,
+        items: (perCategoryProducts.get(cat.id) ?? []).filter(
+          (p) => !seenProductIds.has(p.id) && Boolean(getPrimaryProductImage(p))
+        ),
+        totalCount: (perCategoryProducts.get(cat.id) ?? []).length,
+      }))
+      .filter((entry) => entry.items.length > 0);
+
+    let round = 0;
+    while (slides.length < 12 && extraQueues.length > 0) {
+      let addedInRound = false;
+      for (const entry of extraQueues) {
+        const product = entry.items[round];
+        if (!product || slides.length >= 12) continue;
+        addedInRound = true;
+        const isConfig = product.isConfigurable !== false;
+        slides.push({
+          id: `prod-${product.id}`,
+          categoryName: entry.cat.name,
+          categorySlug: entry.cat.slug,
+          accentColor: entry.cat.accentColor || product.imagePlaceholderColor || '#C5A880',
+          imageUrl: getPrimaryProductImage(product),
+          productName: product.name,
+          productPrice: Number(product.price ?? product.baseCraftsmanshipFee ?? 0),
+          productCount: entry.totalCount,
+          isConfigurable: isConfig,
+          href: isConfig ? `/configure/${product.slug}` : `/products/${product.slug}`,
+        });
+      }
+      if (!addedInRound) break;
+      round += 1;
+    }
+
+    return slides;
+  }, [activeCategories, activeProducts]);
+
+  const safeSlideIndex = heroSlides.length > 0 ? activeSlideIndex % heroSlides.length : 0;
+  const currentSlide = heroSlides[safeSlideIndex];
+
+  useEffect(() => {
+    if (heroSlides.length <= 1 || isCarouselPaused) return;
+    const timer = window.setInterval(() => {
+      setSlideDirection(1);
+      setActiveSlideIndex((prev) => (prev + 1) % heroSlides.length);
+    }, HERO_SLIDE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length, isCarouselPaused]);
+
+  const goToSlide = (nextIndex: number) => {
+    if (heroSlides.length === 0) return;
+    const normalized = (nextIndex + heroSlides.length) % heroSlides.length;
+    setSlideDirection(normalized >= safeSlideIndex ? 1 : -1);
+    setActiveSlideIndex(normalized);
+  };
+
+  const handleStepSlide = (delta: -1 | 1) => {
+    if (heroSlides.length <= 1) return;
+    setSlideDirection(delta);
+    setActiveSlideIndex((prev) => (prev + delta + heroSlides.length) % heroSlides.length);
+  };
 
   return (
     <div className="animate-fade-up">
@@ -65,7 +188,7 @@ export default function HomePage() {
       {/* HERO                                              */}
       {/* ────────────────────────────────────────────────── */}
       <section
-        className="relative min-h-[92vh] flex items-center overflow-hidden"
+        className="relative min-h-[86vh] flex items-center overflow-hidden"
         style={{ backgroundColor: 'var(--color-espresso)' }}
       >
         {/* Ambient glow */}
@@ -76,7 +199,7 @@ export default function HomePage() {
           }}
         />
 
-        <div className="max-w-screen-xl mx-auto px-8 md:px-16 grid md:grid-cols-2 gap-12 items-center w-full py-24">
+        <div className="max-w-screen-xl mx-auto px-6 sm:px-8 md:px-14 grid md:grid-cols-2 gap-12 items-center w-full py-16 md:py-20">
           {/* Left — copy */}
           <div>
             <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
@@ -129,94 +252,316 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Right — hero visual */}
-          <div className="relative flex items-center justify-center">
-            <div
-              className="relative w-80 h-80 flex items-center justify-center"
-              style={{
-                border: '1px solid rgba(197,168,128,0.25)',
-                backgroundColor: 'rgba(197,168,128,0.05)',
-              }}
-            >
-              {/* Decorative corner marks */}
-              {[['top-0 left-0', '-top-px -left-px'], ['top-0 right-0', '-top-px -right-px'], ['bottom-0 left-0', '-bottom-px -left-px'], ['bottom-0 right-0', '-bottom-px -right-px']].map(([pos], i) => (
-                <div key={i} className={`absolute ${pos} w-4 h-4`} style={{ borderColor: 'var(--color-champagne)', borderWidth: '1px', borderStyle: 'solid' }} />
-              ))}
+          {/* Right — sliding category & product flashcards */}
+          <div
+            className="relative flex flex-col items-center justify-center w-full"
+            onMouseEnter={() => setIsCarouselPaused(true)}
+            onMouseLeave={() => setIsCarouselPaused(false)}
+          >
+            {currentSlide ? (
+              <div className="w-full max-w-[440px] sm:max-w-[470px]">
+                {/* Main Flashcard Stage */}
+                <div
+                  className="relative w-full rounded-xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.5)]"
+                  style={{
+                    border: '1px solid rgba(197,168,128,0.32)',
+                    backgroundColor: '#FAF9F6',
+                  }}
+                >
+                  <AnimatePresence mode="wait" initial={false} custom={slideDirection}>
+                    <motion.div
+                      key={currentSlide.id}
+                      custom={slideDirection}
+                      initial={{ opacity: 0, x: slideDirection > 0 ? 56 : -56 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: slideDirection > 0 ? -56 : 56 }}
+                      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                      onPanEnd={(_e, info) => {
+                        if (info.offset.x < -45) handleStepSlide(1);
+                        else if (info.offset.x > 45) handleStepSlide(-1);
+                      }}
+                      className="w-full cursor-pointer select-none"
+                    >
+                      <Link to={currentSlide.href} className="block group">
+                        {/* Image area */}
+                        <div
+                          className="relative w-full aspect-square overflow-hidden flex items-center justify-center"
+                          style={{
+                            backgroundColor: currentSlide.imageUrl
+                              ? '#FFFFFF'
+                              : `${currentSlide.accentColor}26`,
+                          }}
+                        >
+                          {/* Top-left category pill */}
+                          <div className="absolute top-3.5 left-3.5 z-10">
+                            <span
+                              className="px-3 py-1 rounded-full text-[0.62rem] tracking-[0.14em] uppercase font-mono shadow-sm backdrop-blur-sm"
+                              style={{
+                                backgroundColor: 'rgba(20,20,19,0.82)',
+                                color: '#FAF9F6',
+                                border: '1px solid rgba(197,168,128,0.35)',
+                              }}
+                            >
+                              {currentSlide.categoryName}
+                            </span>
+                          </div>
 
-              {/* Hero image / video from Admin CMS, falling back to default Ring SVG */}
-              {showCustomHeroMedia ? (
-                isHeroVideo ? (
-                  <video
-                    src={heroMediaUrl}
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    onError={() => setHeroMediaFailed(heroMediaUrl)}
-                    className="w-full h-full object-cover"
-                  />
+                          {/* Top-right slide counter */}
+                          {heroSlides.length > 1 && (
+                            <div className="absolute top-3.5 right-3.5 z-10">
+                              <span
+                                className="px-2.5 py-1 rounded-full text-[0.6rem] tracking-[0.12em] font-mono backdrop-blur-sm"
+                                style={{
+                                  backgroundColor: 'rgba(250,249,246,0.9)',
+                                  color: '#141413',
+                                  border: '1px solid rgba(20,20,19,0.1)',
+                                }}
+                              >
+                                {String(safeSlideIndex + 1).padStart(2, '0')} / {String(heroSlides.length).padStart(2, '0')}
+                              </span>
+                            </div>
+                          )}
+
+                          <ProductImage
+                            src={currentSlide.imageUrl}
+                            alt={currentSlide.productName || currentSlide.categoryName}
+                            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                            fallback={
+                              <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-8 text-center">
+                                <div
+                                  className="w-28 h-28 rounded-full flex items-center justify-center text-3xl"
+                                  style={{
+                                    backgroundColor: `${currentSlide.accentColor}45`,
+                                    border: `1px solid ${currentSlide.accentColor}`,
+                                    fontFamily: 'var(--font-serif)',
+                                    color: 'var(--color-espresso)',
+                                    fontWeight: 300,
+                                  }}
+                                >
+                                  {currentSlide.categoryName.slice(0, 1).toUpperCase()}
+                                </div>
+                                <p
+                                  className="text-xl"
+                                  style={{
+                                    fontFamily: 'var(--font-serif)',
+                                    color: 'var(--color-espresso)',
+                                    fontWeight: 300,
+                                  }}
+                                >
+                                  {currentSlide.categoryName}
+                                </p>
+                              </div>
+                            }
+                          />
+                        </div>
+
+                        {/* Flashcard Footer */}
+                        <div
+                          className="px-5 py-4 flex items-center justify-between gap-4 border-t"
+                          style={{
+                            backgroundColor: '#FAF9F6',
+                            borderColor: 'var(--color-hairline)',
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <p
+                              className="truncate text-lg leading-snug"
+                              style={{
+                                fontFamily: 'var(--font-serif)',
+                                color: 'var(--color-espresso)',
+                                fontWeight: 400,
+                              }}
+                            >
+                              {currentSlide.productName || currentSlide.categoryName}
+                            </p>
+                            <div className="flex items-center gap-2.5 mt-0.5 flex-wrap">
+                              {currentSlide.productPrice !== undefined && currentSlide.productPrice > 0 ? (
+                                <span
+                                  className="text-sm font-medium"
+                                  style={{ color: 'var(--color-espresso)' }}
+                                >
+                                  {currentSlide.isConfigurable
+                                    ? `From ${formatPrice(currentSlide.productPrice, currency)}`
+                                    : formatPrice(currentSlide.productPrice, currency)}
+                                </span>
+                              ) : (
+                                <span
+                                  className="text-[0.65rem] tracking-[0.12em] uppercase font-mono"
+                                  style={{ color: 'var(--color-stone)' }}
+                                >
+                                  {currentSlide.productCount} {currentSlide.productCount === 1 ? 'Piece' : 'Pieces'}
+                                </span>
+                              )}
+                              {currentSlide.productCount > 0 && currentSlide.productPrice !== undefined && currentSlide.productPrice > 0 && (
+                                <span
+                                  className="text-[0.62rem] tracking-[0.1em] uppercase font-mono"
+                                  style={{ color: 'var(--color-stone)' }}
+                                >
+                                  · {currentSlide.productCount} in {currentSlide.categoryName}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <span
+                            className="flex-shrink-0 inline-flex items-center gap-1 px-3.5 py-2 rounded-md text-[0.62rem] tracking-[0.12em] uppercase font-mono transition-colors group-hover:opacity-90"
+                            style={{
+                              backgroundColor: 'var(--color-espresso)',
+                              color: 'var(--color-alabaster)',
+                            }}
+                          >
+                            Explore <ArrowRight size={12} />
+                          </span>
+                        </div>
+                      </Link>
+                    </motion.div>
+                  </AnimatePresence>
+
+                  {/* Left / Right Slide Arrows */}
+                  {heroSlides.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleStepSlide(-1);
+                        }}
+                        aria-label="Previous category slide"
+                        className="absolute left-3 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 cursor-pointer shadow-md"
+                        style={{
+                          backgroundColor: 'rgba(250,249,246,0.9)',
+                          color: '#141413',
+                          border: '1px solid rgba(20,20,19,0.12)',
+                        }}
+                      >
+                        <ChevronLeft size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleStepSlide(1);
+                        }}
+                        aria-label="Next category slide"
+                        className="absolute right-3 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 cursor-pointer shadow-md"
+                        style={{
+                          backgroundColor: 'rgba(250,249,246,0.9)',
+                          color: '#141413',
+                          border: '1px solid rgba(20,20,19,0.12)',
+                        }}
+                      >
+                        <ChevronRight size={18} />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Progress Indicator Bars */}
+                {heroSlides.length > 1 && (
+                  <div className="flex items-center justify-center gap-2 mt-4">
+                    {heroSlides.map((slide, idx) => {
+                      const isActive = idx === safeSlideIndex;
+                      return (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          onClick={() => goToSlide(idx)}
+                          aria-label={`Show ${slide.categoryName}`}
+                          className="h-1.5 rounded-full overflow-hidden transition-all duration-300 cursor-pointer"
+                          style={{
+                            width: isActive ? 32 : 10,
+                            backgroundColor: isActive
+                              ? 'rgba(197,168,128,0.35)'
+                              : 'rgba(243,241,236,0.22)',
+                          }}
+                        >
+                          {isActive && (
+                            <motion.div
+                              key={`${slide.id}-${safeSlideIndex}-${isCarouselPaused ? 'p' : 'r'}`}
+                              initial={{ width: '0%' }}
+                              animate={{ width: isCarouselPaused ? '100%' : '100%' }}
+                              transition={{
+                                duration: isCarouselPaused ? 0 : HERO_SLIDE_INTERVAL_MS / 1000,
+                                ease: 'linear',
+                              }}
+                              className="h-full rounded-full"
+                              style={{ backgroundColor: 'var(--color-champagne)' }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Quick-Jump Category Pills */}
+                {activeCategories.length > 1 && (
+                  <div
+                    className="flex items-center justify-center flex-wrap gap-2 mt-4"
+                    aria-label="Shop by category"
+                  >
+                    {activeCategories.map((cat) => {
+                      const targetIndex = heroSlides.findIndex((s) => s.id === `cat-${cat.id}`);
+                      const isSelected = currentSlide.categorySlug === cat.slug;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => targetIndex >= 0 && goToSlide(targetIndex)}
+                          className="px-3 py-1 rounded-full text-[0.6rem] tracking-[0.12em] uppercase font-mono transition-all cursor-pointer"
+                          style={{
+                            backgroundColor: isSelected
+                              ? 'var(--color-champagne)'
+                              : 'rgba(243,241,236,0.06)',
+                            color: isSelected
+                              ? 'var(--color-espresso)'
+                              : 'rgba(243,241,236,0.68)',
+                            border: isSelected
+                              ? '1px solid var(--color-champagne)'
+                              : '1px solid rgba(243,241,236,0.16)',
+                          }}
+                        >
+                          {cat.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                className="relative w-full max-w-[440px] sm:max-w-[470px] aspect-square rounded-xl overflow-hidden flex items-center justify-center"
+                style={{
+                  border: '1px solid rgba(197,168,128,0.28)',
+                  backgroundColor: 'rgba(197,168,128,0.05)',
+                }}
+              >
+                {showCustomHeroMedia ? (
+                  isHeroVideo ? (
+                    <video
+                      src={heroMediaUrl}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      onError={() => setHeroMediaFailed(heroMediaUrl)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={heroMediaUrl}
+                      alt={heroHeadline}
+                      onError={() => setHeroMediaFailed(heroMediaUrl)}
+                      className="w-full h-full object-cover"
+                    />
+                  )
                 ) : (
-                  <img
-                    src={heroMediaUrl}
-                    alt={heroHeadline}
-                    onError={() => setHeroMediaFailed(heroMediaUrl)}
-                    className="w-full h-full object-cover"
-                  />
-                )
-              ) : (
-                <svg viewBox="0 0 240 240" className="w-64 h-64">
-                <defs>
-                  <radialGradient id="hero-metal" cx="40%" cy="35%">
-                    <stop offset="0%" stopColor="#F0D870" />
-                    <stop offset="60%" stopColor="#C5A848" />
-                    <stop offset="100%" stopColor="#9A7A28" />
-                  </radialGradient>
-                  <radialGradient id="hero-stone">
-                    <stop offset="0%" stopColor="#F8F8FF" />
-                    <stop offset="100%" stopColor="rgba(200,220,255,0.7)" />
-                  </radialGradient>
-                  <filter id="hero-shadow">
-                    <feDropShadow dx="0" dy="12" stdDeviation="20" floodColor="rgba(197,168,128,0.3)" />
-                  </filter>
-                </defs>
-
-                <g filter="url(#hero-shadow)">
-                  {/* Outer band */}
-                  <ellipse cx="120" cy="120" rx="90" ry="32" fill="url(#hero-metal)" />
-                  {/* Inner cutout */}
-                  <ellipse cx="120" cy="120" rx="65" ry="16" fill="#0F0E0D" />
-                  {/* Top highlight */}
-                  <ellipse cx="120" cy="90" rx="55" ry="8" fill="rgba(255,255,255,0.15)" />
-                </g>
-
-                {/* 5 Stones */}
-                {[-2, -1, 0, 1, 2].map((offset, i) => {
-                  const angle = offset * 0.38;
-                  const sx = 120 + 72 * Math.sin(angle);
-                  const sy = 120 - 28 * Math.cos(angle) - 2;
-                  const size = i === 2 ? 12 : 9;
-                  return (
-                    <g key={i}>
-                      <circle cx={sx} cy={sy} r={size + 2} fill="url(#hero-metal)" />
-                      <circle cx={sx} cy={sy} r={size} fill="url(#hero-stone)" />
-                      <circle cx={sx - size * 0.25} cy={sy - size * 0.25} r={size * 0.3} fill="rgba(255,255,255,0.5)" />
-                    </g>
-                  );
-                })}
-              </svg>
-              )}
-            </div>
-
-            {/* Floating tag */}
-            <div
-              className="absolute bottom-8 right-0 p-3 text-right"
-              style={{ backgroundColor: 'var(--color-espresso)', border: '1px solid rgba(197,168,128,0.3)' }}
-            >
-              <p className="font-mono text-[0.6rem] tracking-widest uppercase" style={{ color: 'var(--color-champagne)' }}>Configured Live</p>
-              <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
-                RG-5S-CLW-OV-10018YG-WLD
-              </p>
-            </div>
+                  <p className="section-label" style={{ color: 'var(--color-champagne)' }}>
+                    {heroHeadline}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -244,36 +589,77 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-            {activeCategories.map((cat) => (
-              <Link
-                key={cat.id}
-                to={`/collections/${cat.slug}`}
-                className="group relative overflow-hidden aspect-[3/4] flex flex-col justify-end p-5 transition-all"
-                style={{ backgroundColor: (cat.accentColor || '#C5A880') + '20', border: '1px solid var(--color-hairline)' }}
-              >
-                {cat.imageUrl ? (
-                  <img
-                    src={resolveImageUrl(cat.imageUrl)}
-                    alt={cat.name}
-                    className="absolute inset-0 w-full h-full object-cover opacity-35 group-hover:opacity-50 group-hover:scale-105 transition-all duration-500"
-                  />
-                ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {activeCategories.map((cat) => {
+              const catProducts = activeProducts.filter(
+                (p) =>
+                  p.categoryId === cat.id ||
+                  p.category.toUpperCase() === cat.code.toUpperCase()
+              );
+              const fallbackProdImg = catProducts
+                .map((p) => getPrimaryProductImage(p))
+                .find(Boolean);
+              const displayImg = cat.imageUrl?.trim() || fallbackProdImg || undefined;
+
+              return (
+                <Link
+                  key={cat.id}
+                  to={`/collections/${cat.slug}`}
+                  className="group flex flex-col overflow-hidden rounded-lg border transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_28px_rgba(20,20,19,0.08)]"
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: 'var(--color-hairline)',
+                  }}
+                >
                   <div
-                    className="absolute inset-0 opacity-30 group-hover:opacity-50 transition-opacity"
-                    style={{ background: `radial-gradient(ellipse at 50% 40%, ${cat.accentColor || '#C5A880'} 0%, transparent 70%)` }}
-                  />
-                )}
-                <div className="relative z-10">
-                  <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.3rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                    {cat.name}
-                  </p>
-                  <div className="flex items-center gap-1 mt-1 section-label opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--color-champagne)' }}>
-                    {cat.supportsConfigurator ? 'Configure' : 'Explore'} <ChevronRight size={10} />
+                    className="relative aspect-square w-full overflow-hidden flex items-center justify-center"
+                    style={{
+                      backgroundColor: displayImg
+                        ? '#FAF9F6'
+                        : (cat.accentColor || '#C5A880') + '22',
+                    }}
+                  >
+                    <ProductImage
+                      src={displayImg}
+                      alt={cat.name}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      fallback={
+                        <div
+                          className="w-20 h-20 rounded-full flex items-center justify-center text-2xl transition-transform duration-300 group-hover:scale-105"
+                          style={{
+                            backgroundColor: (cat.accentColor || '#C5A880') + '45',
+                            fontFamily: 'var(--font-serif)',
+                            color: 'var(--color-espresso)',
+                            fontWeight: 300,
+                          }}
+                        >
+                          {cat.name.slice(0, 1).toUpperCase()}
+                        </div>
+                      }
+                    />
                   </div>
-                </div>
-              </Link>
-            ))}
+                  <div className="p-4 flex flex-col justify-between flex-1 bg-white border-t" style={{ borderColor: 'var(--color-hairline)' }}>
+                    <div>
+                      <p
+                        className="truncate"
+                        style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', color: 'var(--color-espresso)', fontWeight: 400 }}
+                      >
+                        {cat.name}
+                      </p>
+                      <p className="text-[0.62rem] tracking-[0.08em] uppercase font-mono mt-0.5" style={{ color: 'var(--color-stone)' }}>
+                        {catProducts.length} {catProducts.length === 1 ? 'Product' : 'Products'}
+                      </p>
+                    </div>
+                    <div
+                      className="flex items-center gap-1 mt-2.5 text-[0.62rem] tracking-[0.12em] uppercase font-mono transition-colors"
+                      style={{ color: 'var(--color-champagne-dark)' }}
+                    >
+                      {cat.supportsConfigurator ? 'Configure' : 'Shop Now'} <ChevronRight size={12} className="transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>

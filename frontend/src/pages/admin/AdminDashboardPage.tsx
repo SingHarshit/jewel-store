@@ -164,12 +164,38 @@ const btnSecondaryStyle: React.CSSProperties = {
 };
 
 function extractErrorMsg(err: any, fallback: string): string {
-  return (
-    err?.response?.data?.error?.message ||
-    err?.response?.data?.message ||
-    err?.message ||
-    fallback
-  );
+  const errObj = err?.response?.data?.error;
+  const baseMsg = errObj?.message || err?.response?.data?.message || err?.message || fallback;
+  const details = errObj?.details;
+
+  if (details && typeof details === 'object') {
+    const parts: string[] = [];
+    if (Array.isArray(details.formErrors)) {
+      details.formErrors.forEach((m: unknown) => {
+        if (typeof m === 'string' && m.trim()) parts.push(m.trim());
+      });
+    }
+    if (details.fieldErrors && typeof details.fieldErrors === 'object') {
+      Object.entries(details.fieldErrors).forEach(([field, msgs]) => {
+        if (Array.isArray(msgs) && msgs.length > 0) {
+          parts.push(`${field}: ${msgs.filter(Boolean).join(', ')}`);
+        }
+      });
+    }
+    if (parts.length > 0) {
+      return `${baseMsg} (${parts.join(' · ')})`;
+    }
+  }
+
+  return baseMsg;
+}
+
+async function dataUrlToFile(dataUrl: string, index: number): Promise<File> {
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  const mime = blob.type || 'image/png';
+  const ext = mime.includes('jpeg') ? 'jpg' : mime.split('/')[1] || 'png';
+  return new File([blob], `product-image-${Date.now()}-${index}.${ext}`, { type: mime });
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1350,6 +1376,25 @@ function ProductFormDrawer({
       return;
     }
 
+    if (form.name.trim().length > 200) {
+      setError('Product name must be 200 characters or fewer.');
+      return;
+    }
+
+    if ((form.shortDescription ?? '').trim().length > 2000) {
+      setError('Short description must be 2000 characters or fewer.');
+      return;
+    }
+
+    const rawStock = form.stockQuantity;
+    if (rawStock !== null && rawStock !== undefined && String(rawStock) !== '') {
+      const parsedStock = Number(rawStock);
+      if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+        setError('Stock quantity must be a whole number (0 or greater).');
+        return;
+      }
+    }
+
     const cleanedImageUrls: string[] = [];
     const seenUrls = new Set<string>();
     for (let i = 0; i < imageUrls.length; i += 1) {
@@ -1392,8 +1437,29 @@ function ProductFormDrawer({
         type: opt.type,
         choices: opt.type === 'text' ? [] : choices,
         required: Boolean(opt.required),
-        placeholder: opt.type === 'text' ? (opt.placeholder?.trim() || undefined) : undefined,
+        placeholder: opt.type === 'text' ? (opt.placeholder?.trim() || '') : '',
       });
+    }
+
+    setSaving(true);
+    let finalImageUrls = cleanedImageUrls;
+    try {
+      const resolvedUrls: string[] = [];
+      for (let i = 0; i < cleanedImageUrls.length; i += 1) {
+        const imgUrl = cleanedImageUrls[i];
+        if (/^data:image\//i.test(imgUrl)) {
+          const file = await dataUrlToFile(imgUrl, i + 1);
+          const uploaded = await adminApi.uploadImage(file);
+          resolvedUrls.push(uploaded.url);
+        } else {
+          resolvedUrls.push(imgUrl);
+        }
+      }
+      finalImageUrls = resolvedUrls;
+    } catch (err) {
+      setSaving(false);
+      setError(extractErrorMsg(err, 'Could not upload local image before saving product.'));
+      return;
     }
 
     const slug =
@@ -1419,22 +1485,22 @@ function ProductFormDrawer({
       name: form.name.trim(),
       slug,
       category: form.category ?? selectedCategory?.code ?? 'STD',
-      categoryId: form.categoryId ?? selectedCategory?.id,
+      categoryId: (form.categoryId || selectedCategory?.id) || undefined,
       style: isJewelryMode ? (form.style || 'SL') : 'STD',
-      shortDescription: form.shortDescription ?? '',
-      price: priceNum,
-      baseCraftsmanshipFee: laborNum,
+      shortDescription: (form.shortDescription ?? '').trim(),
+      price: Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0,
+      baseCraftsmanshipFee: Number.isFinite(laborNum) && laborNum >= 0 ? laborNum : 0,
       metalWeightGrams: isJewelryMode ? Number(form.metalWeightGrams || 0) : 0,
       isConfigurable: isJewelryMode,
       sku: form.sku?.trim() || '',
       stockQuantity: form.stockQuantity !== null && form.stockQuantity !== undefined && String(form.stockQuantity) !== ''
-        ? Number(form.stockQuantity)
+        ? Math.trunc(Number(form.stockQuantity))
         : null,
       specifications: Object.keys(specsRecord).length > 0 ? specsRecord : null,
       customOptions: cleanedOptions,
-      galleryImages: cleanedImageUrls,
-      studioImageUrl: cleanedImageUrls[0] ?? '',
-      lifestyleImageUrl: cleanedImageUrls[1] ?? '',
+      galleryImages: finalImageUrls,
+      studioImageUrl: finalImageUrls[0] ?? '',
+      lifestyleImageUrl: finalImageUrls[1] ?? '',
       imagePlaceholderColor: form.imagePlaceholderColor ?? '#C5A880',
       tags: parsedTags,
       isNew: Boolean(form.isNew),
@@ -1477,7 +1543,6 @@ function ProductFormDrawer({
           }),
     };
 
-    setSaving(true);
     try {
       await onSave(payload);
     } catch (err) {
@@ -1580,8 +1645,8 @@ function ProductFormDrawer({
             </FormField>
           </div>
 
-          <FormField label="Short Description">
-            <textarea rows={2} style={{ ...inputStyle, resize: 'vertical' }} value={form.shortDescription ?? ''} onChange={(e) => update('shortDescription', e.target.value)} placeholder="Concise description shown on cards and detail page..." />
+          <FormField label={`Short Description (${(form.shortDescription ?? '').length}/2000)`}>
+            <textarea rows={2} maxLength={2000} style={{ ...inputStyle, resize: 'vertical' }} value={form.shortDescription ?? ''} onChange={(e) => update('shortDescription', e.target.value)} placeholder="Concise description shown on cards and detail page..." />
           </FormField>
         </FormSection>
 
@@ -1606,6 +1671,7 @@ function ProductFormDrawer({
                   <input
                     type="number"
                     min={0}
+                    step="1"
                     style={inputStyle}
                     value={form.stockQuantity ?? ''}
                     onChange={(e) => update('stockQuantity', e.target.value === '' ? null : Number(e.target.value))}

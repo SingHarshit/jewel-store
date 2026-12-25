@@ -87,7 +87,10 @@ export function inspectImageUrl(rawUrl: string): {
   }
 
   if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) {
-    return { validFormat: true };
+    return {
+      validFormat: true,
+      warning: 'This local image will be uploaded to the server automatically when you save.',
+    };
   }
 
   if (!/^https?:\/\/.+/i.test(trimmed)) {

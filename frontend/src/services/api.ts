@@ -741,26 +741,16 @@ export const adminApi = {
       reader.readAsDataURL(file);
     });
 
-    return withFallback(
-      async () => {
-        const res = await client.post<{
-          url: string;
-          id: string;
-          filename: string;
-          mimeType: string;
-          sizeBytes: number;
-        }>('/admin/uploads', {
-          dataUrl,
-          filename: file.name,
-        }, { timeout: 30000 });
-        return res.data;
-      },
-      () => ({
-        url: dataUrl,
-        filename: file.name,
-        mimeType: file.type,
-        sizeBytes: file.size,
-      })
-    );
+    const res = await client.post<{
+      url: string;
+      id: string;
+      filename: string;
+      mimeType: string;
+      sizeBytes: number;
+    }>('/admin/uploads', {
+      dataUrl,
+      filename: file.name,
+    }, { timeout: 30000 });
+    return res.data;
   },
 };
