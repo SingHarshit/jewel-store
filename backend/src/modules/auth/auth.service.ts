@@ -16,34 +16,52 @@ export const authService = {
     lastName?: string;
     authorHandle?: string;
   }) {
-    const existing = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: input.email },
-          ...(input.authorHandle ? [{ authorHandle: input.authorHandle }] : [])
-        ]
-      }
-    });
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const rawHandle = input.authorHandle?.trim();
+    const normalizedRequestedHandle = rawHandle
+      ? (rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`).replace(/[^a-zA-Z0-9_@.-]/g, '').toLowerCase()
+      : undefined;
 
-    if (existing) {
-      if (existing.email.toLowerCase() === input.email.toLowerCase()) {
-        throw new ApiError(409, 'A user with this email already exists');
+    const existingEmail = await prisma.user.findUnique({
+      where: { email: normalizedEmail }
+    });
+    if (existingEmail) {
+      throw new ApiError(409, 'An account with this email already exists. Please sign in instead.', {
+        code: 'EMAIL_EXISTS'
+      });
+    }
+
+    let finalHandle: string;
+    if (normalizedRequestedHandle) {
+      const existingHandle = await prisma.user.findUnique({
+        where: { authorHandle: normalizedRequestedHandle }
+      });
+      if (existingHandle) {
+        throw new ApiError(409, 'This username handle is already taken. Please choose another.', {
+          code: 'HANDLE_EXISTS'
+        });
       }
-      throw new ApiError(409, 'This author handle is already taken');
+      finalHandle = normalizedRequestedHandle;
+    } else {
+      const base = `@${(input.firstName || normalizedEmail.split('@')[0] || 'member')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 18) || 'member'}`;
+      finalHandle = `${base}${Math.floor(100 + Math.random() * 900)}`;
+      while (await prisma.user.findUnique({ where: { authorHandle: finalHandle } })) {
+        finalHandle = `${base}${Math.floor(1000 + Math.random() * 9000)}`;
+      }
     }
 
     const passwordHash = await bcrypt.hash(input.password, 10);
-    const handle =
-      input.authorHandle ||
-      `@${(input.firstName || 'user').toLowerCase()}${Math.floor(100 + Math.random() * 900)}`;
 
     const user = await prisma.user.create({
       data: {
-        email: input.email.toLowerCase(),
+        email: normalizedEmail,
         passwordHash,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        authorHandle: handle.startsWith('@') ? handle : `@${handle}`,
+        firstName: input.firstName?.trim(),
+        lastName: input.lastName?.trim(),
+        authorHandle: finalHandle,
         role: Role.CUSTOMER,
         membershipTier: 'Private Client',
         sizingKitVoucherCode: `HELIORA-KIT-${Math.floor(10 + Math.random() * 90)}`
@@ -73,20 +91,24 @@ export const authService = {
 
   async login(input: { email: string; password?: string; otpCode?: string }) {
     const user = await prisma.user.findUnique({
-      where: { email: input.email.toLowerCase() }
+      where: { email: input.email.trim().toLowerCase() }
     });
 
     if (!user) {
-      throw new ApiError(401, 'Invalid email or password');
+      throw new ApiError(
+        404,
+        'No account found with this email. Please create an account first.',
+        { code: 'ACCOUNT_NOT_FOUND' }
+      );
     }
 
     if (input.password) {
       if (!user.passwordHash) {
-        throw new ApiError(401, 'Invalid email or password');
+        throw new ApiError(401, 'This account uses Google sign-in. Please continue with Google.');
       }
       const match = await bcrypt.compare(input.password, user.passwordHash);
       if (!match) {
-        throw new ApiError(401, 'Invalid email or password');
+        throw new ApiError(401, 'Incorrect password. Please try again.');
       }
     } else if (input.otpCode) {
       if (env.NODE_ENV === 'production') {

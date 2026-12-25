@@ -133,16 +133,42 @@ export default function AuthDrawer() {
     if (postAuthRedirect) window.location.href = postAuthRedirect;
   };
 
+  const extractAuthError = (err: any, fallback: string) => {
+    const errObj = err?.response?.data?.error;
+    const base = errObj?.message || err?.response?.data?.message || err?.message || fallback;
+    const fieldErrs = errObj?.details?.fieldErrors;
+    if (fieldErrs && typeof fieldErrs === 'object') {
+      const firstEntry = Object.entries(fieldErrs).find(([, msgs]) => Array.isArray(msgs) && msgs.length > 0);
+      if (firstEntry) {
+        return {
+          message: `${firstEntry[0]}: ${(firstEntry[1] as string[]).join(', ')}`,
+          code: errObj?.details?.code as string | undefined,
+        };
+      }
+    }
+    return { message: base, code: errObj?.details?.code as string | undefined };
+  };
+
   // ── Handlers ─────────────────────────────────────────────────
+  const [loginNeedsRegister, setLoginNeedsRegister] = useState(false);
+  const [regNeedsLogin, setRegNeedsLogin] = useState(false);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
+    setLoginNeedsRegister(false);
     setLoginLoading(true);
     try {
-      const res = await authApi.login({ email: loginEmail, password: loginPassword });
+      const res = await authApi.login({ email: loginEmail.trim(), password: loginPassword });
       handleSuccess(res.user, res.token);
     } catch (err: any) {
-      setLoginError(err?.message ?? 'Login failed. Please try again.');
+      const { message, code } = extractAuthError(err, 'Login failed. Please try again.');
+      const notFound =
+        err?.response?.status === 404 ||
+        code === 'ACCOUNT_NOT_FOUND' ||
+        /no account found/i.test(message);
+      setLoginNeedsRegister(notFound);
+      setLoginError(notFound ? 'No account found with this email. Please create an account first.' : message);
     } finally {
       setLoginLoading(false);
     }
@@ -174,7 +200,7 @@ export default function AuthDrawer() {
       const res = await authApi.verifyOtp(otpEmail, code);
       handleSuccess(res.user, res.token);
     } catch (err: any) {
-      setOtpError(err?.message ?? 'Invalid code. Please try again.');
+      setOtpError(extractAuthError(err, 'Invalid code. Please try again.').message);
     } finally {
       setOtpLoading(false);
     }
@@ -183,22 +209,31 @@ export default function AuthDrawer() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegError('');
+    setRegNeedsLogin(false);
     if (!regFirst || !regLast || !regEmail || !regPassword) {
       setRegError('All required fields must be filled.'); return;
+    }
+    if (regPassword.length < 8) {
+      setRegError('Password must be at least 8 characters.'); return;
     }
     setRegLoading(true);
     try {
       const res = await authApi.register({
-        firstName: regFirst,
-        lastName: regLast,
-        email: regEmail,
+        firstName: regFirst.trim(),
+        lastName: regLast.trim(),
+        email: regEmail.trim(),
         password: regPassword,
-        authorHandle: regHandle || undefined,
+        authorHandle: regHandle.trim() || undefined,
         newsletterOptIn: regNewsletter,
       });
       handleSuccess(res.user, res.token);
     } catch (err: any) {
-      setRegError(err?.message ?? 'Registration failed. Please try again.');
+      const { message, code } = extractAuthError(err, 'Registration failed. Please try again.');
+      const emailExists =
+        err?.response?.status === 409 &&
+        (code === 'EMAIL_EXISTS' || /email/i.test(message));
+      setRegNeedsLogin(emailExists);
+      setRegError(emailExists ? 'An account with this email already exists. Please sign in instead.' : message);
     } finally {
       setRegLoading(false);
     }
@@ -242,6 +277,7 @@ export default function AuthDrawer() {
 
   const switchView = (v: AuthModalView) => {
     setLoginError(''); setRegError(''); setOtpError('');
+    setLoginNeedsRegister(false); setRegNeedsLogin(false);
     setAuthModalView(v);
   };
 
@@ -251,10 +287,14 @@ export default function AuthDrawer() {
       password={loginPassword} setPassword={setLoginPassword}
       showPassword={showPassword} setShowPassword={setShowPassword}
       error={loginError} loading={loginLoading}
+      needsRegister={loginNeedsRegister}
       useMagicLink={useMagicLink} setUseMagicLink={setUseMagicLink}
       onSubmit={useMagicLink ? handleMagicRequest : handleLogin}
       onGoogle={handleGoogle} onApple={handleApple} onDemo={handleDemo} onAdminDemo={handleAdminDemo}
-      switchToRegister={() => switchView('register')}
+      switchToRegister={() => {
+        if (loginEmail && !regEmail) setRegEmail(loginEmail.trim());
+        switchView('register');
+      }}
       switchToForgot={() => switchView('forgot-password')}
     />,
     register: <RegisterView
@@ -267,9 +307,13 @@ export default function AuthDrawer() {
       strength={strength}
       showPassword={showPassword} setShowPassword={setShowPassword}
       error={regError} loading={regLoading}
+      needsLogin={regNeedsLogin}
       onSubmit={handleRegister}
       onGoogle={handleGoogle} onApple={handleApple}
-      switchToLogin={() => switchView('login')}
+      switchToLogin={() => {
+        if (regEmail) setLoginEmail(regEmail.trim());
+        switchView('login');
+      }}
     />,
     'forgot-password': <ForgotView
       email={loginEmail} setEmail={setLoginEmail}
@@ -417,7 +461,7 @@ export default function AuthDrawer() {
 function LoginView({
   email, setEmail, password, setPassword,
   showPassword, setShowPassword,
-  error, loading, useMagicLink, setUseMagicLink,
+  error, loading, needsRegister, useMagicLink, setUseMagicLink,
   onSubmit, onGoogle, onApple, onDemo, onAdminDemo,
   switchToRegister, switchToForgot,
 }: any) {
@@ -506,7 +550,22 @@ function LoginView({
         )}
 
         {error && (
-          <p className="text-[0.68rem] font-mono" style={{ color: '#CC2244' }}>{error}</p>
+          <div
+            className="p-3 border text-[0.72rem] font-sans space-y-2 rounded"
+            style={{ borderColor: '#E5B4BE', backgroundColor: '#FFF5F7', color: '#A31B37' }}
+          >
+            <p>{error}</p>
+            {needsRegister && (
+              <button
+                type="button"
+                onClick={switchToRegister}
+                className="text-[0.66rem] font-mono uppercase tracking-wider underline font-semibold"
+                style={{ color: '#141413' }}
+              >
+                Create an account first →
+              </button>
+            )}
+          </div>
         )}
 
         <button
@@ -548,7 +607,7 @@ function RegisterView({
   handle, setHandle, password, setPassword,
   newsletter, setNewsletter, strength,
   showPassword, setShowPassword,
-  error, loading, onSubmit, onGoogle, onApple, switchToLogin,
+  error, loading, needsLogin, onSubmit, onGoogle, onApple, switchToLogin,
 }: any) {
   const previewHandle = handle ? `@${handle.replace(/^@/, '')}` : first ? `@${first.toLowerCase()}` : '@yourhandle';
   return (
@@ -658,7 +717,22 @@ function RegisterView({
         </label>
 
         {error && (
-          <p className="text-[0.68rem] font-mono" style={{ color: '#CC2244' }}>{error}</p>
+          <div
+            className="p-3 border text-[0.72rem] font-sans space-y-2 rounded"
+            style={{ borderColor: '#E5B4BE', backgroundColor: '#FFF5F7', color: '#A31B37' }}
+          >
+            <p>{error}</p>
+            {needsLogin && (
+              <button
+                type="button"
+                onClick={switchToLogin}
+                className="text-[0.66rem] font-mono uppercase tracking-wider underline font-semibold"
+                style={{ color: '#141413' }}
+              >
+                Sign in with this email →
+              </button>
+            )}
+          </div>
         )}
 
         <button

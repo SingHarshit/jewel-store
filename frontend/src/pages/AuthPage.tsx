@@ -248,8 +248,28 @@ export default function AuthPage() {
     navigate('/account', { replace: true });
   };
 
+  const [loginNeedsRegister, setLoginNeedsRegister] = useState(false);
+  const [regNeedsLogin, setRegNeedsLogin] = useState(false);
+
+  const extractAuthError = (err: any, fallback: string) => {
+    const errObj = err?.response?.data?.error;
+    const base = errObj?.message || err?.response?.data?.message || err?.message || fallback;
+    const fieldErrs = errObj?.details?.fieldErrors;
+    if (fieldErrs && typeof fieldErrs === 'object') {
+      const firstEntry = Object.entries(fieldErrs).find(([, msgs]) => Array.isArray(msgs) && msgs.length > 0);
+      if (firstEntry) {
+        return {
+          message: `${firstEntry[0]}: ${(firstEntry[1] as string[]).join(', ')}`,
+          code: errObj?.details?.code as string | undefined,
+        };
+      }
+    }
+    return { message: base, code: errObj?.details?.code as string | undefined };
+  };
+
   const switchView = (v: PageView) => {
     setLoginError(''); setRegError(''); setOtpError('');
+    setLoginNeedsRegister(false); setRegNeedsLogin(false);
     setView(v);
     if (v === 'login') navigate('/login', { replace: true });
     else if (v === 'register') navigate('/register', { replace: true });
@@ -258,11 +278,19 @@ export default function AuthPage() {
 
   // ── Handlers ──────────────────────────────────────────────────
   const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault(); setLoginError(''); setLoginLoading(true);
+    e.preventDefault(); setLoginError(''); setLoginNeedsRegister(false); setLoginLoading(true);
     try {
-      const res = await authApi.login({ email: loginEmail, password: loginPassword });
+      const res = await authApi.login({ email: loginEmail.trim(), password: loginPassword });
       handleSuccess(res.user, res.token);
-    } catch (err: any) { setLoginError(err?.message ?? 'Login failed.'); }
+    } catch (err: any) {
+      const { message, code } = extractAuthError(err, 'Login failed.');
+      const notFound =
+        err?.response?.status === 404 ||
+        code === 'ACCOUNT_NOT_FOUND' ||
+        /no account found/i.test(message);
+      setLoginNeedsRegister(notFound);
+      setLoginError(notFound ? 'No account found with this email. Please create an account first.' : message);
+    }
     finally { setLoginLoading(false); }
   };
 
@@ -282,19 +310,31 @@ export default function AuthPage() {
     try {
       const res = await authApi.verifyOtp(otpEmail, code);
       handleSuccess(res.user, res.token);
-    } catch (err: any) { setOtpError(err?.message ?? 'Invalid code.'); }
+    } catch (err: any) { setOtpError(extractAuthError(err, 'Invalid code.').message); }
     finally { setOtpLoading(false); }
   };
 
   const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault(); setRegError(''); setRegLoading(true);
+    e.preventDefault(); setRegError(''); setRegNeedsLogin(false);
+    if (regPassword.length < 8) {
+      setRegError('Password must be at least 8 characters.');
+      return;
+    }
+    setRegLoading(true);
     try {
       const res = await authApi.register({
-        firstName: regFirst, lastName: regLast, email: regEmail,
-        password: regPassword, authorHandle: regHandle || undefined, newsletterOptIn: regNewsletter,
+        firstName: regFirst.trim(), lastName: regLast.trim(), email: regEmail.trim(),
+        password: regPassword, authorHandle: regHandle.trim() || undefined, newsletterOptIn: regNewsletter,
       });
       handleSuccess(res.user, res.token);
-    } catch (err: any) { setRegError(err?.message ?? 'Registration failed.'); }
+    } catch (err: any) {
+      const { message, code } = extractAuthError(err, 'Registration failed.');
+      const emailExists =
+        err?.response?.status === 409 &&
+        (code === 'EMAIL_EXISTS' || /email/i.test(message));
+      setRegNeedsLogin(emailExists);
+      setRegError(emailExists ? 'An account with this email already exists. Please sign in instead.' : message);
+    }
     finally { setRegLoading(false); }
   };
 
@@ -406,7 +446,24 @@ export default function AuthPage() {
                           </button>
                         </div>
                       )}
-                      {loginError && <p className="text-[0.68rem] font-mono" style={{ color: '#CC2244' }}>{loginError}</p>}
+                      {loginError && (
+                        <div className="p-3 border text-[0.72rem] font-sans space-y-2 rounded" style={{ borderColor: '#E5B4BE', backgroundColor: '#FFF5F7', color: '#A31B37' }}>
+                          <p>{loginError}</p>
+                          {loginNeedsRegister && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (loginEmail && !regEmail) setRegEmail(loginEmail.trim());
+                                switchView('register');
+                              }}
+                              className="text-[0.66rem] font-mono uppercase tracking-wider underline font-semibold"
+                              style={{ color: '#141413' }}
+                            >
+                              Create an account first →
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <button id="login-submit" type="submit" disabled={loginLoading} className="w-full py-3.5 text-[0.68rem] tracking-widest uppercase font-mono flex items-center justify-center gap-2 transition-opacity disabled:opacity-60" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}>
                         {loginLoading ? 'Signing In…' : useMagicLink ? <><Mail size={12} /> Send 6-Digit Passcode</> : <><ArrowRight size={12} /> Sign In</>}
                       </button>
@@ -436,7 +493,24 @@ export default function AuthPage() {
                         <label className="section-label block mb-1.5">Email Address</label>
                         <input type="email" required value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} className="input-underline" placeholder="your@email.com" id="forgot-email" />
                       </div>
-                      {loginError && <p className="text-[0.68rem] font-mono" style={{ color: '#CC2244' }}>{loginError}</p>}
+                      {loginError && (
+                        <div className="p-3 border text-[0.72rem] font-sans space-y-2 rounded" style={{ borderColor: '#E5B4BE', backgroundColor: '#FFF5F7', color: '#A31B37' }}>
+                          <p>{loginError}</p>
+                          {loginNeedsRegister && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (loginEmail && !regEmail) setRegEmail(loginEmail.trim());
+                                switchView('register');
+                              }}
+                              className="text-[0.66rem] font-mono uppercase tracking-wider underline font-semibold"
+                              style={{ color: '#141413' }}
+                            >
+                              Create an account first →
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <button type="submit" disabled={loginLoading} className="w-full py-3.5 text-[0.68rem] tracking-widest uppercase font-mono flex items-center justify-center gap-2 transition-opacity disabled:opacity-60" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}>
                         {loginLoading ? 'Sending…' : <><Mail size={12} /> Send Passcode</>}
                       </button>
@@ -551,7 +625,24 @@ export default function AuthPage() {
                       Receive editorial drops, new collections & private sale invitations
                     </span>
                   </label>
-                  {regError && <p className="text-[0.68rem] font-mono" style={{ color: '#CC2244' }}>{regError}</p>}
+                  {regError && (
+                    <div className="p-3 border text-[0.72rem] font-sans space-y-2 rounded" style={{ borderColor: '#E5B4BE', backgroundColor: '#FFF5F7', color: '#A31B37' }}>
+                      <p>{regError}</p>
+                      {regNeedsLogin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (regEmail) setLoginEmail(regEmail.trim());
+                            switchView('login');
+                          }}
+                          className="text-[0.66rem] font-mono uppercase tracking-wider underline font-semibold"
+                          style={{ color: '#141413' }}
+                        >
+                          Sign in with this email →
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <button id="register-submit" type="submit" disabled={regLoading} className="w-full py-3.5 text-[0.68rem] tracking-widest uppercase font-mono flex items-center justify-center gap-2 transition-opacity disabled:opacity-60" style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}>
                     {regLoading ? 'Creating Archive…' : <><ArrowRight size={12} /> Create Account</>}
                   </button>
