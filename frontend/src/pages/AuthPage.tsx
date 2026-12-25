@@ -558,7 +558,7 @@ export default function AuthPage() {
 
                 {/* Benefits */}
                 <div className="mt-3 mb-6 p-4" style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}>
-                  {['Save unlimited 3D configurations', 'Access your Digital Vault & IGI Certificates', 'Track 8-stage bespoke crafting', 'Personalized order updates'].map((b) => (
+                  {['Fast, secure checkout with Razorpay', 'Track all your orders in one place', 'Automatic order confirmation emails', 'Early access to new handmade drops'].map((b) => (
                     <p key={b} className="text-[0.65rem] font-mono flex items-start gap-2 mb-1" style={{ color: 'var(--color-stone)' }}>
                       <span style={{ color: 'var(--color-champagne)' }}>✦</span>{b}
                     </p>

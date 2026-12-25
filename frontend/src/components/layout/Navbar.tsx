@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Search, ShoppingBag, ChevronDown, User, LogOut,
-  BookOpen, Archive, Package, Ruler, Sparkles, Shield, Menu, X,
+  Package, Sparkles, Shield, Menu, X,
 } from 'lucide-react';
 import { useJewelryStore } from '../../store/useJewelryStore';
 
@@ -12,27 +12,6 @@ const TIER_COLORS: Record<string, { bg: string; text: string }> = {
   'Collector':       { bg: 'rgba(197,168,128,0.22)', text: '#A8895E' },
   'Founding Author': { bg: 'rgba(20,20,19,0.08)',    text: '#141413' },
   'Founding Member': { bg: 'rgba(20,20,19,0.08)',    text: '#141413' },
-};
-
-const JEWELRY_SECONDARY_LINKS: Record<string, { heading: string; links: { label: string; href: string }[] }> = {
-  RG: {
-    heading: 'BY OCCASION',
-    links: [
-      { label: 'Engagement',    href: '/collections/rings?occasion=engagement' },
-      { label: 'Wedding Bands', href: '/collections/rings?occasion=wedding' },
-      { label: 'Right Hand',    href: '/collections/rings?occasion=fashion' },
-      { label: 'Anniversary',   href: '/collections/rings?occasion=anniversary' },
-    ],
-  },
-  PD: {
-    heading: 'BY STONE',
-    links: [
-      { label: 'Lab Diamond', href: '/collections/pendants?stone=WLD' },
-      { label: 'Sapphire',    href: '/collections/pendants?stone=SAP' },
-      { label: 'Emerald',     href: '/collections/pendants?stone=EMR' },
-      { label: 'Ruby',        href: '/collections/pendants?stone=RBY' },
-    ],
-  },
 };
 
 export default function Navbar() {
@@ -46,7 +25,7 @@ export default function Navbar() {
   const {
     cartOpen, searchOpen, cartCount,
     authUser, isAuthenticated, openAuthModal, signOut,
-    savedDesigns, vaultItems, categories, catalog,
+    categories, catalog,
   } = useJewelryStore();
   const count = cartCount();
   const location = useLocation();
@@ -77,16 +56,12 @@ export default function Navbar() {
 
       if (catProducts.length > 0) {
         sections.push({
-          heading: cat.isJewelry ? 'BY STYLE' : 'FEATURED PIECES',
+          heading: 'FEATURED PRODUCTS',
           links: catProducts.slice(0, 4).map((p) => ({
             label: p.name,
-            href: p.isConfigurable === false ? `/products/${p.slug}` : `/configure/${p.slug}`,
+            href: `/products/${p.slug}`,
           })),
         });
-      }
-
-      if (JEWELRY_SECONDARY_LINKS[cat.code]) {
-        sections.push(JEWELRY_SECONDARY_LINKS[cat.code]);
       }
 
       return {
@@ -98,12 +73,9 @@ export default function Navbar() {
         sections,
         editorial: featuredProduct
           ? {
-              label: `${featuredProduct.isNew ? 'NEW — ' : featuredProduct.isBestseller ? 'ICON — ' : ''}${featuredProduct.name}`,
-              href:
-                featuredProduct.isConfigurable === false
-                  ? `/products/${featuredProduct.slug}`
-                  : `/configure/${featuredProduct.slug}`,
-              tag: featuredProduct.isNew ? 'New' : featuredProduct.isBestseller ? 'Bestseller' : cat.name,
+              label: `${featuredProduct.isNew ? 'NEW — ' : featuredProduct.isBestseller ? 'BESTSELLER — ' : ''}${featuredProduct.name}`,
+              href: `/products/${featuredProduct.slug}`,
+              tag: featuredProduct.isNew ? 'New' : featuredProduct.isBestseller ? 'Trending' : cat.name,
             }
           : null,
       };
@@ -115,9 +87,8 @@ export default function Navbar() {
   const overflowCategories = navCategories.slice(5);
 
   const staticLinks = [
-    { label: 'Shop Bespoke',  href: '/bespoke' },
-    { label: 'Our Standards', href: '/#standards' },
-    { label: 'Sizing Kits',   href: '/sizing-kit' },
+    { label: 'Custom Orders', href: '/bespoke' },
+    { label: 'Our Promise',   href: '/#standards' },
   ];
 
   // Detect unauthorized redirect
@@ -400,10 +371,8 @@ export default function Navbar() {
 
                     {[
                       ...(isAdmin ? [{ icon: <Shield size={13} />, label: 'Admin Console', to: '/admin' }] : []),
-                      { icon: <Archive size={13} />, label: `My Vault (${vaultItems.length})`, to: '/account?tab=vault' },
-                      { icon: <BookOpen size={13} />, label: `My Designs (${savedDesigns.length})`, to: '/account?tab=designs' },
-                      { icon: <Package size={13} />, label: 'Orders & Live QC', to: '/account?tab=orders' },
-                      { icon: <Ruler size={13} />, label: 'Ring Size Profile', to: '/account?tab=profile' },
+                      { icon: <Package size={13} />, label: 'My Orders', to: '/account?tab=orders' },
+                      { icon: <User size={13} />, label: 'My Profile', to: '/account?tab=profile' },
                     ].map(({ icon, label, to }) => (
                       <Link
                         key={label}
@@ -544,7 +513,7 @@ export default function Navbar() {
             <>
               <span className="text-[0.58rem] tracking-widest uppercase font-mono flex items-center gap-1.5 whitespace-nowrap" style={{ color: 'var(--color-champagne)' }}>
                 <Shield size={9} style={{ color: 'var(--color-champagne)' }} />
-                Store Admin — Master Jeweller Access
+                Store Admin
               </span>
               <div className="h-3 w-px flex-shrink-0" style={{ backgroundColor: 'var(--color-hairline)' }} />
               <Link to="/admin" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-champagne)' }}>
@@ -554,30 +523,27 @@ export default function Navbar() {
                 Categories
               </Link>
               <Link to="/admin?tab=catalog" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
-                Catalog
-              </Link>
-              <Link to="/admin?tab=pricing" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
-                Pricing
+                Products
               </Link>
               <Link to="/admin?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Orders
+              </Link>
+              <Link to="/admin?tab=cms" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
+                Storefront
               </Link>
             </>
           ) : (
             <>
               <span className="text-[0.58rem] tracking-widest uppercase font-mono flex items-center gap-1.5 whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 <Sparkles size={9} style={{ color: 'var(--color-champagne)' }} />
-                {authUser.membershipTier}
+                {authUser.membershipTier === 'Founding Author' ? 'Founding Member' : authUser.membershipTier}
               </span>
               <div className="h-3 w-px flex-shrink-0" style={{ backgroundColor: 'var(--color-hairline)' }} />
-              <Link to="/account?tab=vault" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
-                My Vault
-              </Link>
-              <Link to="/account?tab=designs" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
-                My Designs
-              </Link>
               <Link to="/account?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
-                Live Orders
+                My Orders
+              </Link>
+              <Link to="/account?tab=profile" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
+                Profile
               </Link>
             </>
           )}

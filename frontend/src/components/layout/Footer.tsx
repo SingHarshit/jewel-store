@@ -2,22 +2,20 @@ import { Link } from 'react-router-dom';
 import { useJewelryStore } from '../../store/useJewelryStore';
 
 const STATIC_FOOTER_LINKS = {
-  'Commission': [
-    { label: 'Configurator', href: '/configure/signature-5-stone-ring' },
-    { label: 'Bespoke', href: '/bespoke' },
-    { label: 'Sizing Kit', href: '/sizing-kit' },
+  'Store': [
+    { label: 'Shop All', href: '/collections/all' },
+    { label: 'Custom Orders', href: '/bespoke' },
+    { label: 'Our Promise', href: '/#standards' },
   ],
   'Account': [
-    { label: 'My Designs', href: '/account?tab=designs' },
-    { label: 'My Vault', href: '/account?tab=vault' },
-    { label: 'Orders', href: '/account?tab=orders' },
-    { label: 'Profile', href: '/account?tab=profile' },
+    { label: 'My Orders', href: '/account?tab=orders' },
+    { label: 'My Profile', href: '/account?tab=profile' },
   ],
   'Standards': [
-    { label: 'Craftsmanship', href: '/#standards' },
-    { label: 'Quality', href: '/#standards' },
+    { label: 'Handmade Craft', href: '/#standards' },
+    { label: 'Quality Check', href: '/#standards' },
     { label: 'Shipping', href: '/#standards' },
-    { label: 'Warranty', href: '/#standards' },
+    { label: 'Customer Care', href: '/#standards' },
   ],
 };
 
@@ -26,8 +24,8 @@ export default function Footer() {
   const activeCategories = categories.filter((c) => c.isActive !== false);
 
   const footerColumns: Record<string, { label: string; href: string }[]> = {
-    Collection: [
-      { label: 'All Collections', href: '/collections/all' },
+    Categories: [
+      { label: 'All Products', href: '/collections/all' },
       ...activeCategories.map((c) => ({
         label: c.name,
         href: `/collections/${c.slug}`,
@@ -49,12 +47,11 @@ export default function Footer() {
                 Heliora
               </p>
               <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', letterSpacing: '0.14em', color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase' }}>
-                Made with Art, Worn with Grace.
+                Made with Art, Made with Love.
               </p>
             </Link>
-            <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'var(--font-sans)' }}>
-              Third-generation master jewellers. IGI-certified lab diamonds. D–F colour. 
-              8-stage quality control. Lifetime warranty.
+            <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.45)', fontFamily: 'var(--font-sans)' }}>
+              Curated handmade products crafted with care — from artisan bags and crochet decor to handcrafted gifts and everyday finds.
             </p>
           </div>
 

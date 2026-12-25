@@ -44,10 +44,10 @@ export type AuthModalView = 'login' | 'register' | 'forgot-password' | 'magic-ot
 
 const DEFAULT_CMS_SETTINGS: CmsSettings = {
   announcementBarVisible: true,
-  announcementBarText: 'SHOP THE HELIORA SIZING KIT · ONLY ₹19 + FREE SHIPPING (REDEEMABLE CREDIT)',
-  sizingKitPrice: 19,
+  announcementBarText: 'HANDCRAFTED WITH LOVE · FREE INSURED SHIPPING ON ALL ORDERS',
+  sizingKitPrice: 0,
   heroHeadline: 'Helioraelan',
-  heroSubheadline: 'Made with Art, Worn with Grace. Bespoke fine jewellery, configured by you.',
+  heroSubheadline: 'Unique handmade creations, crafted with care for everyday living.',
   heroMediaUrl: '',
 };
 
@@ -203,7 +203,7 @@ export const useJewelryStore = create<JewelryStore>()(
       isCartOpen: false,
       isSearchOpen: false,
       currency: 'INR',
-      activeAccountTab: 'designs',
+      activeAccountTab: 'orders',
 
       // ── Auth ───────────────────────────────────────────────────
       authUser: null,

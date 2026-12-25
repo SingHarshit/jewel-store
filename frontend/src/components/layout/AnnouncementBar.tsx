@@ -29,14 +29,13 @@ export default function AnnouncementBar() {
       <div className="max-w-screen-xl mx-auto px-4 flex items-center justify-between h-9">
         {/* Left links */}
         <div className="hidden md:flex items-center gap-6 text-[0.65rem] tracking-widest uppercase opacity-70">
+          <Link to="/collections/all" className="hover:opacity-100 transition-opacity">Shop All</Link>
           <Link to="/account?tab=orders" className="hover:opacity-100 transition-opacity">Orders</Link>
-          <Link to="/account?tab=vault" className="hover:opacity-100 transition-opacity">My Vault</Link>
-          <Link to="/account?tab=designs" className="hover:opacity-100 transition-opacity">My Designs</Link>
         </div>
 
         {/* Centre announcement — driven by admin CMS */}
-        <div className="absolute left-1/2 -translate-x-1/2 text-center text-[0.65rem] tracking-[0.15em] uppercase">
-          <Link to="/sizing-kit" className="hover:opacity-80 transition-opacity">
+        <div className="absolute left-1/2 -translate-x-1/2 text-center text-[0.65rem] tracking-[0.15em] uppercase whitespace-nowrap max-w-[60vw] truncate">
+          <Link to="/collections/all" className="hover:opacity-80 transition-opacity">
             {cmsSettings.announcementBarText.split('+').length > 1 ? (
               <>
                 {cmsSettings.announcementBarText.split('+')[0].trim()}&nbsp;

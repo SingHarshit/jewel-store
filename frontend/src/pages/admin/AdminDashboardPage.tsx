@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutDashboard, Package, TrendingUp, Inbox, Globe, FolderTree,
+  LayoutDashboard, Package, Inbox, Globe, FolderTree,
   Plus, Edit3, Trash2, Copy, ToggleLeft, ToggleRight,
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
@@ -44,10 +44,9 @@ type AdminTab = 'overview' | 'categories' | 'catalog' | 'pricing' | 'orders' | '
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} /> },
   { id: 'categories', label: 'Categories', icon: <FolderTree size={15} /> },
-  { id: 'catalog', label: 'Product Catalog', icon: <Package size={15} /> },
-  { id: 'pricing', label: 'Pricing Matrix', icon: <TrendingUp size={15} /> },
-  { id: 'orders', label: 'Order Pipeline', icon: <Inbox size={15} /> },
-  { id: 'cms', label: 'Storefront CMS', icon: <Globe size={15} /> },
+  { id: 'catalog', label: 'Products', icon: <Package size={15} /> },
+  { id: 'orders', label: 'Orders', icon: <Inbox size={15} /> },
+  { id: 'cms', label: 'Storefront', icon: <Globe size={15} /> },
 ];
 
 // ── Lookup maps ───────────────────────────────────────────────
@@ -202,7 +201,7 @@ async function dataUrlToFile(dataUrl: string, index: number): Promise<File> {
 // Main Admin Dashboard
 // ─────────────────────────────────────────────────────────────
 export default function AdminDashboardPage() {
-  const { authUser, token, expireSession, adminSetCategories, adminSetCatalog, fetchOrders } = useJewelryStore();
+  const { token, expireSession, adminSetCategories, adminSetCatalog, fetchOrders } = useJewelryStore();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -279,7 +278,7 @@ export default function AdminDashboardPage() {
           </div>
           <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC', fontWeight: 300 }}>Heliora</div>
           <div style={{ fontSize: '0.55rem', color: ADMIN_STONE, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
-            {authUser?.authorHandle} · Master Jeweller
+            Store Admin
           </div>
         </div>
 
@@ -360,42 +359,40 @@ export default function AdminDashboardPage() {
 // Module 1: Executive Overview
 // ─────────────────────────────────────────────────────────────
 function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void }) {
-  const { orders, catalog, categories, savedDesigns, vaultItems, communityDesigns } = useJewelryStore();
+  const { orders, catalog, categories } = useJewelryStore();
 
   const totalRevenue = orders.reduce((s, o) => s + o.totalUSD, 0);
   const activeOrders = orders.filter(
     (o) => o.currentStage !== 'dispatched' && o.currentStage !== 'specs_locked'
   ).length;
-  const sizingKitsSold = 127;
-  const communityTotal = communityDesigns.length;
 
   const kpis = [
     {
       label: 'Total Revenue',
       value: `₹${totalRevenue.toLocaleString('en-IN')}`,
-      sub: `From ${orders.length} bespoke orders`,
+      sub: `From ${orders.length} orders`,
       icon: <DollarSign size={18} style={{ color: ADMIN_CHAMPAGNE }} />,
       color: ADMIN_CHAMPAGNE,
     },
     {
-      label: 'Active In Production',
+      label: 'Active Orders',
       value: String(activeOrders),
-      sub: `Orders across stages 2–7`,
+      sub: `In progress`,
       icon: <Gem size={18} style={{ color: '#6AC8E8' }} />,
       color: '#6AC8E8',
     },
     {
-      label: 'Sizing Kits Sold',
-      value: String(sizingKitsSold),
-      sub: `${Math.round((sizingKitsSold / 312) * 100)}% conversion to bespoke`,
-      icon: <BarChart3 size={18} style={{ color: '#8AC88A' }} />,
+      label: 'Total Products',
+      value: String(catalog.length),
+      sub: `Across ${categories.length} categories`,
+      icon: <Package size={18} style={{ color: '#8AC88A' }} />,
       color: '#8AC88A',
     },
     {
-      label: 'Community Designs',
-      value: String(savedDesigns.length + communityTotal),
-      sub: `${vaultItems.length} vault items authenticated`,
-      icon: <Star size={18} style={{ color: '#E8B86A' }} />,
+      label: 'Categories Live',
+      value: String(categories.filter((c) => c.isActive !== false).length),
+      sub: `Visible on storefront`,
+      icon: <FolderTree size={18} style={{ color: '#E8B86A' }} />,
       color: '#E8B86A',
     },
   ];
@@ -453,8 +450,7 @@ function OverviewModule({ onTabChange }: { onTabChange: (tab: AdminTab) => void 
             {[
               { label: '+ Manage / Add Categories', tab: 'categories' as AdminTab, icon: <FolderTree size={13} /> },
               { label: '+ Add New Product', tab: 'catalog' as AdminTab, icon: <Plus size={13} /> },
-              { label: 'Update Gold Spot Rate', tab: 'pricing' as AdminTab, icon: <TrendingUp size={13} /> },
-              { label: 'Advance Order Stage', tab: 'orders' as AdminTab, icon: <ChevronRight size={13} /> },
+              { label: 'Manage Orders', tab: 'orders' as AdminTab, icon: <ChevronRight size={13} /> },
               { label: 'Edit Homepage Hero', tab: 'cms' as AdminTab, icon: <Globe size={13} /> },
             ].map((action) => (
               <button
@@ -1280,10 +1276,7 @@ function ProductFormDrawer({
     ? categories.find((c) => c.id === product.categoryId || c.code === product.category) ?? defaultCat
     : defaultCat;
 
-  const initialConfigurable =
-    product?.isConfigurable !== undefined
-      ? product.isConfigurable
-      : initialCat?.supportsConfigurator ?? true;
+  const initialConfigurable = Boolean(product?.isConfigurable === true);
 
   const [form, setForm] = useState<Partial<JewelryProduct>>(() => ({
     name: product?.name ?? '',

@@ -376,7 +376,7 @@ export default function AuthDrawer() {
                 className="text-[0.6rem] tracking-[0.2em] uppercase"
                 style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}
               >
-                Heliora Atelier
+                Heliora Handmade
               </div>
               <button
                 onClick={closeAuthModal}
@@ -468,10 +468,10 @@ function LoginView({
   return (
     <div>
       <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', fontWeight: 300, color: 'var(--color-espresso)' }}>
-        Welcome Back to<br />Your Atelier
+        Welcome Back to<br />Heliora
       </h2>
       <p className="mt-2 mb-5 text-sm" style={{ color: 'var(--color-stone)' }}>
-        Sign in to access your Vault, Designs & live orders.
+        Sign in to view your orders, save your cart &amp; check out faster.
       </p>
 
       {/* Demo buttons (development only) */}
@@ -619,10 +619,10 @@ function RegisterView({
       {/* Benefits bar */}
       <div className="mt-3 mb-6 p-3 space-y-1.5" style={{ backgroundColor: 'var(--color-ivory)', border: '1px solid var(--color-hairline)' }}>
         {[
-          'Save unlimited 3D configurations',
-          'Access your Digital Vault & IGI Certificates',
-          'Track 8-stage bespoke crafting',
-          'Claim your personal handle',
+          'Fast, secure checkout with Razorpay',
+          'Track all your orders in one place',
+          'Automatic order confirmation emails',
+          'Early access to new handmade drops',
         ].map((b) => (
           <p key={b} className="text-[0.65rem] font-mono flex items-start gap-2" style={{ color: 'var(--color-stone)' }}>
             <span style={{ color: 'var(--color-champagne)' }}>✦</span>{b}

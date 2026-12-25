@@ -28,31 +28,31 @@ const HERO_SLIDE_INTERVAL_MS = 3800;
 const STANDARDS = [
   {
     number: '01',
-    title: 'Craft',
-    subtitle: '3rd-Generation Master Jewellers',
-    body: 'Every Heliora piece is handcrafted in our Sydney atelier by third-generation master jewellers with over 60 years of accumulated expertise. We reject mass production categorically. Your piece is touched by human hands at every single stage — from wax model through to final hand polish.',
-    details: ['Lost-wax casting', 'Hand-setting by master setters', 'Individual QC by senior craftsmen', 'Traditional hand polishing'],
+    title: 'Handmade',
+    subtitle: 'Crafted by Real Hands, Not Factories',
+    body: 'Every Heliora item is thoughtfully handmade in small batches — whether it is a hand-crocheted pot, a woven bag, beaded decor, or a personalized gift. Small imperfections are what make each piece genuinely one of a kind.',
+    details: ['Small-batch handmade production', 'Attention to detail in every stitch & finish', 'Thoughtfully curated materials', 'Made to feel personal and lasting'],
   },
   {
     number: '02',
     title: 'Quality',
-    subtitle: 'D–F Colour · VS2+ Clarity · 8-Stage QC',
-    body: 'We source exclusively D, E, and F colour stones at VS2 clarity or above. Every stone is hand-selected by our gemologist from curated lots — never batch purchased. Our lab diamonds are IGI-certified, grown under controlled conditions and optically identical to mined stones.',
-    details: ['D–F Colour grading', 'VS2+ Clarity minimum', 'IGI / GIA certified', '8-point quality control sign-off'],
+    subtitle: 'Checked Before It Leaves Our Hands',
+    body: 'Every product goes through a careful quality and finish check before packing. From stitching and bead alignment to durability and presentation, we make sure it arrives ready to love or gift.',
+    details: ['Individual item inspection', 'Color & finish verification', 'Sturdy gift-ready packaging', 'Honest descriptions & real photos'],
   },
   {
     number: '03',
     title: 'Shipping',
-    subtitle: 'Insured Global Delivery via DHL Express',
-    body: 'Every Heliora piece ships fully insured at declared value via DHL Express worldwide. Packages are triple-sealed, discreetly marked, and tracked in real-time. We offer complimentary signature-required delivery — because your piece deserves the same security as any vault-worthy object.',
-    details: ['Fully insured at declared value', 'DHL Express worldwide', 'Real-time tracking', 'Discreet signature packaging'],
+    subtitle: 'Safe, Insured Delivery Across India',
+    body: 'We pack every handmade find securely to prevent transit damage and ship with live tracking directly to your doorstep. Most orders dispatch quickly with careful cushioning and presentation.',
+    details: ['Protective multi-layer packing', 'Tracked doorstep delivery', 'Insured against transit damage', 'Email confirmation with full order details'],
   },
   {
     number: '04',
-    title: 'Warranty',
-    subtitle: 'Lifetime Warranty & 60-Day Free Resizing',
-    body: 'Every Heliora piece carries a lifetime manufacturing warranty against defect. We also offer complimentary resizing within 60 days of delivery, and annual inspection services to maintain your piece\'s condition. Your piece is an heirloom — we treat it accordingly.',
-    details: ['Lifetime manufacturing warranty', '60-day complimentary resize', 'Annual inspection available', 'Digital certificate of authenticity'],
+    title: 'Support',
+    subtitle: 'Real People, Easy Care & Custom Requests',
+    body: 'Have a custom color idea, bulk gifting request, or order question? Reach out directly and we will help you personalize your order with transparent timelines and pricing.',
+    details: ['Custom colors & gifting options', 'Responsive order support', 'Care tips included with items', 'Fair resolution for transit issues'],
   },
 ];
 
@@ -135,7 +135,6 @@ export default function HomePage() {
         const product = entry.items[round];
         if (!product || slides.length >= 12) continue;
         addedInRound = true;
-        const isConfig = product.isConfigurable !== false;
         slides.push({
           id: `prod-${product.id}`,
           categoryName: entry.cat.name,
@@ -146,8 +145,8 @@ export default function HomePage() {
           productPrice: Number(product.price ?? product.baseCraftsmanshipFee ?? 0),
           compareAtPrice: product.compareAtPrice ?? null,
           productCount: entry.totalCount,
-          isConfigurable: isConfig,
-          href: isConfig ? `/configure/${product.slug}` : `/products/${product.slug}`,
+          isConfigurable: false,
+          href: `/products/${product.slug}`,
         });
       }
       if (!addedInRound) break;
@@ -204,7 +203,7 @@ export default function HomePage() {
           {/* Left — copy */}
           <div>
             <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
-              Heliora · Fine Jewellery &amp; Atelier
+              Heliora · Handmade Marketplace
             </p>
             <h1
               className="text-6xl md:text-8xl leading-[0.95] mb-4 whitespace-pre-line"
@@ -222,29 +221,29 @@ export default function HomePage() {
               className="text-lg mb-10 max-w-md leading-relaxed"
               style={{ color: 'rgba(243,241,236,0.65)', fontFamily: 'var(--font-sans)', fontWeight: 300 }}
             >
-              Every decision yours. Every step visible. Fine jewellery configured to your
-              exact specifications — crafted by third-generation master jewellers.
+              Unique handmade finds crafted with care — from crochet decor and woven bags
+              to thoughtful gifts made in small batches just for you.
             </p>
             <div className="flex flex-wrap gap-4">
               <Link
-                to="/configure/signature-5-stone-ring"
-                className="px-8 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90"
+                to="/collections/all"
+                className="px-8 py-4 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 flex items-center gap-2"
                 style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)' }}
               >
-                Design Yours
+                Shop All Handmade <ArrowRight size={14} />
               </Link>
               <Link
-                to="/collections/all"
-                className="px-8 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all border border-current flex items-center gap-2"
+                to="/bespoke"
+                className="px-8 py-4 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all border border-current flex items-center gap-2"
                 style={{ color: 'var(--color-ivory)', borderColor: 'rgba(255,255,255,0.25)' }}
               >
-                Explore Collection <ArrowRight size={14} />
+                Custom Orders
               </Link>
             </div>
 
             {/* Stats */}
             <div className="flex gap-10 mt-14">
-              {[['3+', 'Generations of craft'], ['D–F', 'Colour grading'], ['8', 'Stage QC process']].map(([val, label]) => (
+              {[['100%', 'Handmade goods'], ['Small', 'Batch quality'], ['Safe', 'Insured delivery']].map(([val, label]) => (
                 <div key={label}>
                   <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontSize: '2rem', fontWeight: 300 }}>{val}</p>
                   <p className="text-[0.62rem] tracking-[0.1em] uppercase mt-0.5" style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'var(--font-mono)' }}>{label}</p>
@@ -683,8 +682,7 @@ export default function HomePage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {featuredProducts.map((product) => {
               const displayPrice = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
-              const isConfigurable = product.isConfigurable !== false;
-              const productHref = isConfigurable ? `/configure/${product.slug}` : `/products/${product.slug}`;
+              const productHref = `/products/${product.slug}`;
               const { hasDiscount, discountPercent } = getDiscountInfo(displayPrice, product.compareAtPrice);
               return (
                 <Link
@@ -728,7 +726,6 @@ export default function HomePage() {
                       price={displayPrice}
                       compareAtPrice={product.compareAtPrice}
                       currency={currency}
-                      prefix={isConfigurable ? 'From ' : ''}
                       size="card"
                     />
                   </div>
@@ -856,19 +853,19 @@ export default function HomePage() {
       {/* CTA BAND                                          */}
       {/* ────────────────────────────────────────────────── */}
       <section className="py-24 px-4 text-center" style={{ backgroundColor: 'var(--color-alabaster)' }}>
-        <p className="section-label mb-4">Begin Your Commission</p>
+        <p className="section-label mb-4">Explore Heliora</p>
         <h2 className="mb-6" style={{ fontFamily: 'var(--font-serif)', fontSize: '3.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
           What catches your eye?
         </h2>
         <p className="max-w-md mx-auto mb-10 leading-relaxed" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
-          Configure your piece online. Approve the 3D CAD render. Receive your heirloom.
+          Thoughtful handmade pieces, curated across every category and delivered safely to your door.
         </p>
         <Link
-          to="/configure/signature-5-stone-ring"
-          className="inline-flex px-10 py-4 text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90"
+          to="/collections/all"
+          className="inline-flex px-10 py-4 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90"
           style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
         >
-          Start Configuring
+          Shop All Handmade
         </Link>
       </section>
     </div>

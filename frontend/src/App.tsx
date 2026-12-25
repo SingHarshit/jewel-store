@@ -1,15 +1,19 @@
-import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Navigate, useParams } from 'react-router-dom';
 import RootLayout from './components/layout/RootLayout';
 import HomePage from './pages/HomePage';
 import CollectionPage from './pages/CollectionPage';
 import ConfiguratorPage from './pages/ConfiguratorPage';
 import AccountPage from './pages/AccountPage';
-import SizingKitPage from './pages/SizingKitPage';
 import BespokePage from './pages/BespokePage';
 import StandardsPage from './pages/StandardsPage';
 import AuthPage from './pages/AuthPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import { RequireAuth, RequireAdmin } from './components/auth/ProtectedRoute';
+
+function ConfigureRedirect() {
+  const { slug = '' } = useParams<{ slug: string }>();
+  return <Navigate to={slug ? `/products/${slug}` : '/collections/all'} replace />;
+}
 
 const router = createBrowserRouter([
   {
@@ -18,8 +22,8 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'collections/:category', element: <CollectionPage /> },
-      { path: 'configure/:slug', element: <ConfiguratorPage /> },
       { path: 'products/:slug', element: <ConfiguratorPage /> },
+      { path: 'configure/:slug', element: <ConfigureRedirect /> },
 
       // ── Protected: customer account ──
       {
@@ -31,11 +35,11 @@ const router = createBrowserRouter([
         ),
       },
 
-      { path: 'sizing-kit', element: <SizingKitPage /> },
+      { path: 'sizing-kit', element: <Navigate to="/collections/all" replace /> },
       { path: 'bespoke', element: <BespokePage /> },
       { path: 'our-standards', element: <StandardsPage /> },
 
-      // ── Auth routes (full-screen, nested in RootLayout for Navbar context) ──
+      // ── Auth routes ──
       { path: 'login', element: <AuthPage /> },
       { path: 'register', element: <AuthPage /> },
       { path: 'forgot-password', element: <AuthPage /> },
@@ -51,13 +55,8 @@ const router = createBrowserRouter([
       },
 
       // ── Convenience redirects ──
-      { path: 'rings',     element: <Navigate to="/collections/rings"    replace /> },
-      { path: 'pendants',  element: <Navigate to="/collections/pendants" replace /> },
-      { path: 'earrings',  element: <Navigate to="/collections/earrings" replace /> },
-      { path: 'bracelets', element: <Navigate to="/collections/bracelets" replace /> },
-      { path: 'necklaces', element: <Navigate to="/collections/necklaces" replace /> },
-      { path: 'sign-in',   element: <Navigate to="/login"               replace /> },
-      { path: 'sign-up',   element: <Navigate to="/register"            replace /> },
+      { path: 'sign-in',   element: <Navigate to="/login"    replace /> },
+      { path: 'sign-up',   element: <Navigate to="/register" replace /> },
     ],
   },
 ]);

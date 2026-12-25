@@ -7,7 +7,6 @@ import {
   Lock,
   Check,
   AlertCircle,
-  Copy,
   Sparkles,
   CreditCard,
   Layers,
@@ -26,21 +25,17 @@ export default function CheckoutModal() {
     checkoutClose,
     cart,
     currency,
-    user,
     authUser,
     isAuthenticated,
     token,
     openAuthModal,
     onPaymentSuccess,
-    appliedVoucherCode,
-    setAppliedVoucherCode,
     setActiveAccountTab,
   } = useJewelryStore();
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successOrder, setSuccessOrder] = useState<any | null>(null);
-  const [copiedVoucher, setCopiedVoucher] = useState(false);
 
   // Form State — never pre-fill fake customer addresses
   const [fullName, setFullName] = useState(
@@ -54,7 +49,6 @@ export default function CheckoutModal() {
   const [postalCode, setPostalCode] = useState('');
   const [country, setCountry] = useState('India');
   const [orderNotes, setOrderNotes] = useState('');
-  const [voucherInput, setVoucherInput] = useState(appliedVoucherCode || '');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('RAZORPAY');
 
   // Sync name & email from authenticated user
@@ -76,31 +70,8 @@ export default function CheckoutModal() {
     }
   }, [isCheckoutOpen, successOrder, isAuthenticated, token, checkoutClose, openAuthModal]);
 
-  // Pre-fill available voucher if user has one
-  useEffect(() => {
-    const availableVoucher = authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode;
-    const isRedeemed = authUser?.sizingKitRedeemed || user.sizingKitRedeemed;
-    if (availableVoucher && !isRedeemed && !appliedVoucherCode) {
-      setVoucherInput(availableVoucher);
-    }
-  }, [authUser, user, appliedVoucherCode]);
-
   const subtotalUSD = cart.reduce((sum, item) => sum + item.priceUSD * item.quantity, 0);
-  const isVoucherApplied = Boolean(appliedVoucherCode);
-  const voucherDiscount = isVoucherApplied ? 19 : 0;
-  const finalTotalUSD = Math.max(0, subtotalUSD - voucherDiscount);
-
-  const applyVoucher = (codeToApply?: string) => {
-    const code = (codeToApply || voucherInput).trim();
-    if (!code) return;
-    setAppliedVoucherCode(code);
-    setErrorMessage(null);
-  };
-
-  const removeVoucher = () => {
-    setAppliedVoucherCode(null);
-    setVoucherInput('');
-  };
+  const finalTotalUSD = Math.max(0, subtotalUSD);
 
   const handlePay = async () => {
     const liveToken = token || localStorage.getItem('heirest-token');
@@ -176,7 +147,6 @@ export default function CheckoutModal() {
         items: cart,
         shippingAddress,
         currency,
-        sizingKitVoucherCode: appliedVoucherCode || undefined,
         orderNotes: orderNotes.trim() || undefined,
         paymentMethod,
       });
@@ -195,8 +165,8 @@ export default function CheckoutModal() {
           key: razorpayKeyId,
           amount: amountInCents,
           currency: currency || 'INR',
-          name: 'HELIORA ATELIER',
-          description: `Order ${checkoutRes.orderNumber} - Bespoke Commission`,
+          name: 'HELIORA',
+          description: `Order ${checkoutRes.orderNumber}`,
           order_id: razorpayOrderId,
           prefill: {
             name: trimmedName,
@@ -219,13 +189,8 @@ export default function CheckoutModal() {
               });
 
               const capturedOrder = verificationRes.order || checkoutRes;
-              const generatedVoucher = verificationRes.sizingKitVoucherGenerated;
-
-              onPaymentSuccess(capturedOrder, generatedVoucher);
-              setSuccessOrder({
-                ...capturedOrder,
-                sizingKitVoucherGenerated: generatedVoucher,
-              });
+              onPaymentSuccess(capturedOrder);
+              setSuccessOrder(capturedOrder);
             } catch (err: any) {
               setErrorMessage(err?.response?.data?.error?.message || 'Payment signature verification failed.');
             } finally {
@@ -273,12 +238,6 @@ export default function CheckoutModal() {
     }
   };
 
-  const copyVoucherToClipboard = (code: string) => {
-    navigator.clipboard?.writeText(code);
-    setCopiedVoucher(true);
-    setTimeout(() => setCopiedVoucher(false), 2000);
-  };
-
   if (!isCheckoutOpen) return null;
 
   return (
@@ -309,11 +268,11 @@ export default function CheckoutModal() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[0.6rem] tracking-[0.2em] font-mono text-[#C5A880] uppercase">
-                  HELIORA ATELIER &bull; SECURE CHECKOUT
+                  HELIORA &bull; SECURE CHECKOUT
                 </span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-light font-serif mt-0.5 text-[#F3F1EC]">
-                {successOrder ? 'Commission Confirmed' : 'Payment & Courier Dispatch'}
+              <h2 className="text-xl sm:text-2xl font-light mt-0.5 text-[#F3F1EC]">
+                {successOrder ? 'Order Confirmed' : 'Shipping & Payment'}
               </h2>
             </div>
             {!loading && (
@@ -338,56 +297,28 @@ export default function CheckoutModal() {
 
                 <div>
                   <span className="text-[0.65rem] font-mono tracking-[0.2em] text-[#C5A880] uppercase">
-                    COMMISSION ACQUIRED &bull; PAYMENT CAPTURED
+                    ORDER PLACED &bull; PAYMENT CAPTURED
                   </span>
-                  <h3 className="text-3xl font-serif font-light text-[#141413] mt-1">
-                    Your Heirloom Awaits.
+                  <h3 className="text-3xl font-light text-[#141413] mt-1">
+                    Thank You for Your Order!
                   </h3>
                   <p className="text-xs font-mono text-stone-500 mt-2">
-                    ORDER REFERENCE: <strong className="text-[#141413]">{successOrder.orderNumber}</strong>
+                    ORDER NUMBER: <strong className="text-[#141413]">{successOrder.orderNumber}</strong>
                   </p>
                 </div>
 
-                {/* 8-Stage Pipeline Notification */}
-                <div className="bg-white border border-[#E5E1D8] p-5 text-left space-y-2">
+                {/* Order confirmation note */}
+                <div className="bg-white border border-[#E5E1D8] rounded-lg p-5 text-left space-y-2">
                   <div className="flex items-center gap-2 text-emerald-700">
                     <Check size={16} />
                     <span className="text-xs font-mono tracking-widest uppercase font-medium">
-                      8-Stage Manufacturing Pipeline Unlocked
+                      Handcrafted Order Confirmed
                     </span>
                   </div>
                   <p className="text-xs text-stone-600 leading-relaxed font-sans">
-                    Stage 01 <strong>(Specs Locked)</strong> has been initiated. Our master craftsmen will review your parametric gemstone settings and formulate the lost-wax casting tree.
+                    We&apos;ve received your order and payment. Our team is carefully preparing, quality-checking, and packing your items for insured dispatch.
                   </p>
                 </div>
-
-                {/* Automatic $19 Sizing Kit Voucher Banner if Generated */}
-                {successOrder.sizingKitVoucherGenerated && (
-                  <div className="bg-[#141413] text-[#F3F1EC] p-5 text-left border border-[#C5A880]/40 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-[#C5A880]/10 rounded-full blur-xl pointer-events-none" />
-                    <p className="text-[0.62rem] tracking-[0.2em] font-mono text-[#C5A880] uppercase mb-1">
-                      COMPLIMENTARY RING SIZING KIT PROMO
-                    </p>
-                    <p className="text-base font-serif text-[#FAF9F5] font-light">
-                      {formatPrice(19, currency)} Sizing Kit Credit Voucher Unlocked
-                    </p>
-                    <p className="text-xs text-stone-300 mt-1">
-                      As promised, your {formatPrice(19, currency)} sizing kit fee is fully redeemable on your next bespoke ring order.
-                    </p>
-                    <div className="mt-3 flex items-center gap-2">
-                      <div className="flex-1 bg-black/40 border border-[#C5A880]/50 px-3 py-2 font-mono text-sm tracking-widest text-[#C5A880]">
-                        {successOrder.sizingKitVoucherGenerated}
-                      </div>
-                      <button
-                        onClick={() => copyVoucherToClipboard(successOrder.sizingKitVoucherGenerated)}
-                        className="px-4 py-2 bg-[#C5A880] text-[#141413] text-xs font-mono uppercase tracking-widest hover:opacity-90 transition-all flex items-center gap-1.5"
-                      >
-                        {copiedVoucher ? <Check size={12} /> : <Copy size={12} />}
-                        {copiedVoucher ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                  </div>
-                )}
 
                 <div className="flex flex-col sm:flex-row gap-3 pt-4">
                   <button
@@ -396,9 +327,9 @@ export default function CheckoutModal() {
                       setActiveAccountTab('orders');
                       navigate('/account?tab=orders');
                     }}
-                    className="flex-1 py-3.5 bg-[#141413] text-[#F3F1EC] text-xs font-mono uppercase tracking-widest hover:opacity-90 transition-all"
+                    className="flex-1 py-3.5 rounded-lg bg-[#141413] text-[#F3F1EC] text-xs font-mono uppercase tracking-widest hover:opacity-90 transition-all"
                   >
-                    View in QC &amp; Stage Tracker
+                    Track My Order
                   </button>
                   <button
                     onClick={() => {
@@ -441,7 +372,7 @@ export default function CheckoutModal() {
                         />
                       </div>
                       <div>
-                        <label className="section-label block mb-1">Email (Digital Certificate) *</label>
+                        <label className="section-label block mb-1">Email (Order Confirmation) *</label>
                         <input
                           type="email"
                           value={email}
@@ -512,16 +443,16 @@ export default function CheckoutModal() {
                     </div>
                   </div>
 
-                  {/* Section: Order Notes & Engravings */}
+                  {/* Section: Order Notes */}
                   <div>
                     <h3 className="text-xs font-mono tracking-[0.2em] uppercase text-stone-500 mb-2 pb-1 border-b border-[#E5E1D8]">
-                      02 &bull; Atelier Inscriptions &amp; Requests
+                      02 &bull; Delivery &amp; Gift Notes
                     </h3>
                     <textarea
                       rows={2}
                       value={orderNotes}
                       onChange={(e) => setOrderNotes(e.target.value)}
-                      placeholder="Special delivery instructions, gift message, or custom loupe inspection notes..."
+                      placeholder="Special delivery instructions, gift message, or custom packaging note..."
                       className="input-underline resize-none"
                     />
                   </div>
@@ -622,86 +553,20 @@ export default function CheckoutModal() {
                       })}
                     </div>
 
-                    {/* Sizing Kit Voucher Field */}
-                    <div className="pt-2">
-                      <label className="section-label block mb-1">Redeem Sizing Kit Credit</label>
-                      {isVoucherApplied ? (
-                        <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200">
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-emerald-700" />
-                            <div>
-                              <p className="text-xs font-mono text-emerald-800 font-medium">
-                                {appliedVoucherCode}
-                              </p>
-                              <p className="text-[0.65rem] text-emerald-600">
-                                {formatPrice(19, currency)} credit applied to commission
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={removeVoucher}
-                            className="text-[0.65rem] font-mono uppercase tracking-wider text-stone-500 hover:text-red-700 underline"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={voucherInput}
-                            onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-                            placeholder="e.g. HELIORA-KIT-19"
-                            className="input-underline text-xs uppercase font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => applyVoucher()}
-                            className="px-3 py-2 text-[0.65rem] font-mono tracking-widest uppercase border border-[#141413] hover:bg-[#141413] hover:text-[#FAF9F5] transition-all"
-                          >
-                            Apply
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Quick 1-click apply banner if user has unredeemed sizing kit */}
-                      {!isVoucherApplied && (authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode) && !(authUser?.sizingKitRedeemed || user.sizingKitRedeemed) && (
-                        <div className="mt-2 p-2 bg-[#C5A880]/10 border border-[#C5A880]/30 text-xs flex items-center justify-between">
-                          <span className="text-[0.7rem] text-[#141413]">
-                            Available {formatPrice(19, currency)} Credit: <strong>{authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode}</strong>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => applyVoucher(authUser?.sizingKitVoucherCode || user.sizingKitVoucherCode)}
-                            className="text-[0.65rem] font-mono uppercase text-[#C5A880] hover:underline font-bold"
-                          >
-                            Apply {formatPrice(19, currency)}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
                     {/* Price Breakdown */}
                     <div className="pt-3 border-t border-[#E5E1D8] space-y-1.5 text-xs font-sans">
                       <div className="flex justify-between text-stone-600">
-                        <span>Craftsmanship Subtotal</span>
+                        <span>Subtotal</span>
                         <span className="font-mono">{formatPrice(subtotalUSD, currency)}</span>
                       </div>
-                      {isVoucherApplied && (
-                        <div className="flex justify-between text-emerald-700 font-medium">
-                          <span>Sizing Kit Credit Applied</span>
-                          <span className="font-mono">-{formatPrice(19, currency)}</span>
-                        </div>
-                      )}
                       <div className="flex justify-between text-stone-600">
-                        <span>DHL Express Insured Courier</span>
+                        <span>Insured Courier Shipping</span>
                         <span className="text-[0.65rem] font-mono text-[#C5A880] tracking-wider uppercase font-medium">
-                          COMPLIMENTARY
+                          FREE
                         </span>
                       </div>
                       <div className="flex justify-between text-stone-600">
-                        <span>Gemological Inspection &amp; QC</span>
+                        <span>Quality Check &amp; Safe Packaging</span>
                         <span className="text-[0.65rem] font-mono text-[#C5A880] tracking-wider uppercase font-medium">
                           INCLUDED
                         </span>

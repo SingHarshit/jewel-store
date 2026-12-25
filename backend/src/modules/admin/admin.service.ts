@@ -614,11 +614,11 @@ export const adminService = {
       cms = await prisma.storefrontCms.create({
         data: {
           announcementBarVisible: true,
-          announcementBarText: 'COMPLIMENTARY WORLDWIDE INSURED COURIER ON ALL BESPOKE COMMISSIONS',
-          sizingKitPrice: 35.0,
-          heroHeadline: 'Sculpted by You, Perfected by Masters',
-          heroSubheadline: 'Parametric fine jewelry crafted in solid gold and lab-grown stones',
-          heroMediaUrl: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&q=80&w=1200'
+          announcementBarText: 'HANDCRAFTED WITH LOVE · FREE INSURED SHIPPING ON ALL ORDERS',
+          sizingKitPrice: 0,
+          heroHeadline: 'Helioraelan',
+          heroSubheadline: 'Unique handmade creations, crafted with care for everyday living.',
+          heroMediaUrl: ''
         }
       });
     }

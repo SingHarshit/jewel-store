@@ -2,33 +2,10 @@ import { useState, useMemo, useEffect } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X, Search } from 'lucide-react';
 import { useJewelryStore } from '../store/useJewelryStore';
-import { METAL_COLOR_LABELS } from '../utils/skuEngine';
 import { getPrimaryProductImage } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
 import PriceDisplay, { getDiscountInfo } from '../components/common/PriceDisplay';
-import type { JewelryProduct, MetalColor, StoneCut, SettingStyle } from '../types/jewelry';
-
-// ─── Filter definitions ──────────────────────────────────────
-const METAL_FILTERS: { label: string; value: MetalColor }[] = [
-  { label: 'Yellow Gold', value: 'YG' },
-  { label: 'White Gold', value: 'WG' },
-  { label: 'Rose Gold', value: 'RG' },
-  { label: 'Platinum', value: 'PT' },
-];
-const CUT_FILTERS: { label: string; value: StoneCut }[] = [
-  { label: 'Round', value: 'RND' },
-  { label: 'Oval', value: 'OV' },
-  { label: 'Emerald Cut', value: 'EMC' },
-  { label: 'Pear', value: 'PR' },
-  { label: 'Heart', value: 'HT' },
-  { label: 'Marquise', value: 'MQ' },
-];
-const SETTING_FILTERS: { label: string; value: SettingStyle }[] = [
-  { label: 'Claw', value: 'CLW' },
-  { label: 'Bezel', value: 'BEZ' },
-  { label: 'Georgian Collet', value: 'COL' },
-  { label: 'Pavé', value: 'PAV' },
-];
+import type { JewelryProduct } from '../types/jewelry';
 
 const SORT_OPTIONS = [
   { label: 'Featured', value: 'featured' },
@@ -43,9 +20,6 @@ export default function CollectionPage() {
   const { currency, catalog, categories } = useJewelryStore();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedMetals, setSelectedMetals] = useState<MetalColor[]>([]);
-  const [selectedCuts, setSelectedCuts] = useState<StoneCut[]>([]);
-  const [selectedSettings, setSelectedSettings] = useState<SettingStyle[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState('featured');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -70,15 +44,11 @@ export default function CollectionPage() {
     );
   }, [activeCategories, category]);
 
-  // Reset jewelry-specific filters when navigating into a non-jewelry category
   useEffect(() => {
-    setSelectedMetals([]);
-    setSelectedCuts([]);
-    setSelectedSettings([]);
     setSelectedTags([]);
   }, [category]);
 
-  // Products belonging to the selected category (before attribute filters)
+  // Products belonging to the selected category
   const categoryProducts = useMemo(() => {
     let list: JewelryProduct[] = catalog.filter((p) => p.isActive !== false);
 
@@ -101,15 +71,6 @@ export default function CollectionPage() {
     return list;
   }, [catalog, category, activeCategory]);
 
-  const showJewelryFilters = useMemo(() => {
-    if (activeCategory) return activeCategory.isJewelry;
-    return categoryProducts.some(
-      (p) =>
-        p.isConfigurable !== false &&
-        (p.availableMetalColors.length > 0 || p.availableCuts.length > 0 || p.availableSettings.length > 0)
-    );
-  }, [activeCategory, categoryProducts]);
-
   const availableTags = useMemo(() => {
     const set = new Set<string>();
     categoryProducts.forEach((p) => (p.tags ?? []).forEach((t) => set.add(t)));
@@ -119,12 +80,10 @@ export default function CollectionPage() {
   const products = useMemo(() => {
     let list = [...categoryProducts];
 
-    // Stone URL param
     if (stoneParam) {
       list = list.filter((p) => p.availableStones.includes(stoneParam as any));
     }
 
-    // Search query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter((p) => {
@@ -141,27 +100,10 @@ export default function CollectionPage() {
       });
     }
 
-    // Metal filter
-    if (selectedMetals.length > 0) {
-      list = list.filter((p) => selectedMetals.some((m) => p.availableMetalColors.includes(m)));
-    }
-
-    // Cut filter
-    if (selectedCuts.length > 0) {
-      list = list.filter((p) => selectedCuts.some((c) => p.availableCuts.includes(c)));
-    }
-
-    // Setting filter
-    if (selectedSettings.length > 0) {
-      list = list.filter((p) => selectedSettings.some((s) => p.availableSettings.includes(s)));
-    }
-
-    // Tag filter
     if (selectedTags.length > 0) {
       list = list.filter((p) => selectedTags.some((t) => (p.tags ?? []).includes(t)));
     }
 
-    // Sort
     const getPrice = (p: JewelryProduct) => Number(p.price ?? p.baseCraftsmanshipFee ?? 0);
     switch (sortBy) {
       case 'price-asc':
@@ -176,16 +118,7 @@ export default function CollectionPage() {
     }
 
     return list;
-  }, [
-    categoryProducts,
-    stoneParam,
-    searchQuery,
-    selectedMetals,
-    selectedCuts,
-    selectedSettings,
-    selectedTags,
-    sortBy,
-  ]);
+  }, [categoryProducts, stoneParam, searchQuery, selectedTags, sortBy]);
 
   const toggleFilter = <T,>(arr: T[], setArr: (v: T[]) => void, val: T) => {
     setArr(arr.includes(val) ? arr.filter((x) => x !== val) : [...arr, val]);
@@ -193,18 +126,10 @@ export default function CollectionPage() {
 
   const clearAllFilters = () => {
     setSearchQuery('');
-    setSelectedMetals([]);
-    setSelectedCuts([]);
-    setSelectedSettings([]);
     setSelectedTags([]);
   };
 
-  const activeFilterCount =
-    selectedMetals.length +
-    selectedCuts.length +
-    selectedSettings.length +
-    selectedTags.length +
-    (searchQuery.trim() ? 1 : 0);
+  const activeFilterCount = selectedTags.length + (searchQuery.trim() ? 1 : 0);
 
   const hasFilters = activeFilterCount > 0;
 
@@ -321,56 +246,12 @@ export default function CollectionPage() {
       {/* Filter panel */}
       {filterOpen && (
         <div
-          className="mb-8 p-6 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-8 border-b"
+          className="mb-8 p-6 border-b"
           style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
         >
-          {showJewelryFilters && (
-            <>
-              <div>
-                <p className="section-label mb-3">Metal Color</p>
-                <div className="flex flex-col gap-2">
-                  {METAL_FILTERS.map((f) => (
-                    <FilterCheckbox
-                      key={f.value}
-                      label={f.label}
-                      checked={selectedMetals.includes(f.value)}
-                      onClick={() => toggleFilter(selectedMetals, setSelectedMetals, f.value)}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div>
-                <p className="section-label mb-3">Stone Shape</p>
-                <div className="flex flex-col gap-2">
-                  {CUT_FILTERS.map((f) => (
-                    <FilterCheckbox
-                      key={f.value}
-                      label={f.label}
-                      checked={selectedCuts.includes(f.value)}
-                      onClick={() => toggleFilter(selectedCuts, setSelectedCuts, f.value)}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div>
-                <p className="section-label mb-3">Setting Style</p>
-                <div className="flex flex-col gap-2">
-                  {SETTING_FILTERS.map((f) => (
-                    <FilterCheckbox
-                      key={f.value}
-                      label={f.label}
-                      checked={selectedSettings.includes(f.value)}
-                      onClick={() => toggleFilter(selectedSettings, setSelectedSettings, f.value)}
-                    />
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {availableTags.length > 0 && (
+          {availableTags.length > 0 ? (
             <div>
-              <p className="section-label mb-3">Tags &amp; Collections</p>
+              <p className="section-label mb-3">Tags &amp; Styles</p>
               <div className="flex flex-wrap gap-2">
                 {availableTags.map((tag) => {
                   const active = selectedTags.includes(tag);
@@ -378,10 +259,10 @@ export default function CollectionPage() {
                     <button
                       key={tag}
                       onClick={() => toggleFilter(selectedTags, setSelectedTags, tag)}
-                      className="px-3 py-1.5 text-[0.65rem] tracking-widest uppercase font-mono border transition-colors"
+                      className="px-3 py-1.5 rounded-full text-[0.65rem] tracking-widest uppercase font-mono border transition-colors"
                       style={{
                         borderColor: active ? 'var(--color-espresso)' : 'var(--color-hairline)',
-                        backgroundColor: active ? 'var(--color-espresso)' : 'transparent',
+                        backgroundColor: active ? 'var(--color-espresso)' : '#FFFFFF',
                         color: active ? 'var(--color-ivory)' : 'var(--color-espresso)',
                       }}
                     >
@@ -391,10 +272,8 @@ export default function CollectionPage() {
                 })}
               </div>
             </div>
-          )}
-
-          {!showJewelryFilters && availableTags.length === 0 && (
-            <div className="md:col-span-3 text-xs" style={{ color: 'var(--color-stone)' }}>
+          ) : (
+            <div className="text-xs" style={{ color: 'var(--color-stone)' }}>
               Use the keyword search or sort selector above to refine products in this category.
             </div>
           )}
@@ -424,45 +303,13 @@ export default function CollectionPage() {
   );
 }
 
-function FilterCheckbox({ label, checked, onClick }: { label: string; checked: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-2 text-sm text-left transition-opacity hover:opacity-70"
-      style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-espresso)' }}
-    >
-      <div
-        className="w-4 h-4 border flex items-center justify-center"
-        style={{
-          borderColor: checked ? 'var(--color-espresso)' : 'var(--color-hairline)',
-          backgroundColor: checked ? 'var(--color-espresso)' : 'transparent',
-        }}
-      >
-        {checked && <X size={8} color="white" />}
-      </div>
-      {label}
-    </button>
-  );
-}
-
 // ─── Product Card ────────────────────────────────────────────
 function ProductCard({ product, currency }: { product: JewelryProduct; currency: string }) {
   const [hovered, setHovered] = useState(false);
-  const [selectedMetal, setSelectedMetal] = useState<MetalColor>(
-    product.defaultConfig?.metalColor ?? 'YG'
-  );
 
-  const isConfigurable = product.isConfigurable !== false;
-  const productHref = isConfigurable ? `/configure/${product.slug}` : `/products/${product.slug}`;
+  const productHref = `/products/${product.slug}`;
   const displayPrice = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
   const { hasDiscount, discountPercent } = getDiscountInfo(displayPrice, product.compareAtPrice);
-
-  const metalSwatchColors: Record<MetalColor, string> = {
-    YG: '#C5A848',
-    WG: '#D0D0D0',
-    RG: '#C57848',
-    PT: '#A0A0B0',
-  };
 
   return (
     <div
@@ -475,8 +322,9 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
       onMouseLeave={() => setHovered(false)}
     >
       {/* Image area (full-bleed square, zero empty border) */}
-      <div
-        className="aspect-square relative overflow-hidden flex items-center justify-center"
+      <Link
+        to={productHref}
+        className="block aspect-square relative overflow-hidden flex items-center justify-center"
         style={{ backgroundColor: getPrimaryProductImage(product) ? '#FAF9F6' : product.imagePlaceholderColor + '18' }}
       >
         {/* Badges */}
@@ -511,77 +359,42 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
           }
         />
 
-        {/* Customize / View overlay on hover */}
+        {/* Quick View overlay on hover */}
         <div
           className="absolute inset-0 flex items-end justify-center pb-4 transition-opacity"
           style={{ opacity: hovered ? 1 : 0 }}
         >
-          <Link
-            to={productHref}
-            className="px-6 py-2.5 text-[0.65rem] tracking-widest uppercase font-mono transition-all"
+          <span
+            className="px-5 py-2 rounded-full text-[0.65rem] tracking-widest uppercase font-mono shadow-md"
             style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
           >
-            {isConfigurable ? 'Customize' : 'View Product'}
-          </Link>
+            View Product
+          </span>
         </div>
-      </div>
+      </Link>
 
       {/* Info */}
-      <div className="p-4">
-        {/* Metal swatches (jewelry only) */}
-        {product.availableMetalColors.length > 0 && (
-          <div className="flex gap-2 mb-3">
-            {product.availableMetalColors.slice(0, 4).map((mc) => (
-              <button
-                key={mc}
-                onClick={() => setSelectedMetal(mc)}
-                title={METAL_COLOR_LABELS[mc]}
-                className="w-4 h-4 rounded-full transition-transform hover:scale-110"
-                style={{
-                  backgroundColor: metalSwatchColors[mc],
-                  border: `2px solid ${selectedMetal === mc ? 'var(--color-espresso)' : 'transparent'}`,
-                  outline: selectedMetal === mc ? '1px solid var(--color-hairline)' : 'none',
-                  outlineOffset: '2px',
-                }}
-              />
-            ))}
-          </div>
-        )}
-
+      <div className="p-4 space-y-2">
         <Link to={productHref}>
-          <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.05rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+          <p className="text-[0.95rem] font-medium leading-snug line-clamp-2" style={{ color: 'var(--color-espresso)' }}>
             {product.name}
           </p>
         </Link>
-        <p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
-          {product.shortDescription}
-        </p>
 
-        {/* SKU badge */}
-        {isConfigurable && product.defaultConfig?.setting && product.defaultConfig?.cut ? (
-          <div className="sku-badge mt-2">
-            {product.category}-{product.style}-{product.defaultConfig.setting}-{product.defaultConfig.cut}
-          </div>
-        ) : product.sku ? (
-          <div className="sku-badge mt-2">{product.sku}</div>
-        ) : null}
+        <PriceDisplay
+          price={displayPrice}
+          compareAtPrice={product.compareAtPrice}
+          currency={currency as any}
+          size="card"
+        />
 
-        <div className="mt-3 space-y-2">
-          <PriceDisplay
-            price={displayPrice}
-            compareAtPrice={product.compareAtPrice}
-            currency={currency as any}
-            prefix={isConfigurable ? 'From ' : ''}
-            size="card"
-          />
-          <Link
-            to={productHref}
-            className="inline-flex text-[0.65rem] tracking-widest uppercase font-mono transition-opacity hover:opacity-60"
-            style={{ color: 'var(--color-champagne-dark)' }}
-          >
-            {isConfigurable ? 'Configure →' : 'Explore →'}
-          </Link>
-        </div>
+        <Link
+          to={productHref}
+          className="inline-flex text-[0.65rem] tracking-widest uppercase font-mono transition-opacity hover:opacity-60 pt-1"
+          style={{ color: 'var(--color-champagne-dark)' }}
+        >
+          Shop Now →
+        </Link>
       </div>
     </div>
   );
