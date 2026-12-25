@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useJewelryStore } from '../../store/useJewelryStore';
-import { ordersApi } from '../../services/api';
+import { ordersApi, isMockToken } from '../../services/api';
 import { formatPrice, formatBNPL } from '../../utils/pricingEngine';
 import { openRazorpayCheckout } from '../../utils/razorpay';
 import type { ShippingAddress, PaymentMethod } from '../../types/jewelry';
@@ -28,6 +28,9 @@ export default function CheckoutModal() {
     currency,
     user,
     authUser,
+    isAuthenticated,
+    token,
+    openAuthModal,
     onPaymentSuccess,
     appliedVoucherCode,
     setAppliedVoucherCode,
@@ -39,20 +42,39 @@ export default function CheckoutModal() {
   const [successOrder, setSuccessOrder] = useState<any | null>(null);
   const [copiedVoucher, setCopiedVoucher] = useState(false);
 
-  // Form State
+  // Form State — never pre-fill fake customer addresses
   const [fullName, setFullName] = useState(
-    authUser ? `${authUser.firstName} ${authUser.lastName}` : user.name || 'India Moxley'
+    authUser ? [authUser.firstName, authUser.lastName].filter(Boolean).join(' ').trim() : ''
   );
-  const [email, setEmail] = useState(authUser?.email || user.email || 'india@heirest.co');
-  const [phone, setPhone] = useState('+61 400 123 456');
-  const [street, setStreet] = useState('42 Balmoral Avenue');
-  const [city, setCity] = useState('Sydney');
-  const [state, setState] = useState('NSW');
-  const [postalCode, setPostalCode] = useState('2041');
-  const [country, setCountry] = useState('Australia');
+  const [email, setEmail] = useState(authUser?.email || '');
+  const [phone, setPhone] = useState('');
+  const [street, setStreet] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [country, setCountry] = useState('India');
   const [orderNotes, setOrderNotes] = useState('');
   const [voucherInput, setVoucherInput] = useState(appliedVoucherCode || '');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('RAZORPAY');
+
+  // Sync name & email from authenticated user
+  useEffect(() => {
+    if (authUser) {
+      const derivedName = [authUser.firstName, authUser.lastName].filter(Boolean).join(' ').trim();
+      if (derivedName) setFullName((prev) => prev || derivedName);
+      if (authUser.email) setEmail((prev) => prev || authUser.email);
+    }
+  }, [authUser]);
+
+  // Require real authentication whenever checkout modal is open
+  useEffect(() => {
+    if (!isCheckoutOpen || successOrder) return;
+    const liveToken = token || localStorage.getItem('heirest-token');
+    if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
+      checkoutClose();
+      openAuthModal('login', undefined, 'Please sign in to proceed to checkout and payment.');
+    }
+  }, [isCheckoutOpen, successOrder, isAuthenticated, token, checkoutClose, openAuthModal]);
 
   // Pre-fill available voucher if user has one
   useEffect(() => {
@@ -81,25 +103,71 @@ export default function CheckoutModal() {
   };
 
   const handlePay = async () => {
-    if (!fullName || !street || !city || !postalCode) {
-      setErrorMessage('Please complete all required shipping address fields.');
+    const liveToken = token || localStorage.getItem('heirest-token');
+    if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
+      checkoutClose();
+      openAuthModal('login', undefined, 'Please sign in to proceed to payment.');
+      return;
+    }
+
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+    const trimmedPhone = phone.trim();
+    const phoneDigits = trimmedPhone.replace(/\D/g, '');
+    const trimmedStreet = street.trim();
+    const trimmedCity = city.trim();
+    const trimmedState = state.trim();
+    const trimmedPostal = postalCode.trim();
+    const trimmedCountry = country.trim();
+
+    if (trimmedName.length < 2) {
+      setErrorMessage('Please enter your full name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMessage('Please enter a valid email address for order confirmation.');
+      return;
+    }
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setErrorMessage('Please enter a valid contact phone number (7–15 digits).');
+      return;
+    }
+    if (trimmedStreet.length < 5) {
+      setErrorMessage('Please enter your complete street address.');
+      return;
+    }
+    if (trimmedCity.length < 2) {
+      setErrorMessage('Please enter your city or suburb.');
+      return;
+    }
+    if (trimmedState.length < 2) {
+      setErrorMessage('Please enter your state or province.');
+      return;
+    }
+    if (trimmedPostal.length < 3) {
+      setErrorMessage('Please enter a valid postal / PIN code.');
+      return;
+    }
+    if (trimmedCountry.length < 2) {
+      setErrorMessage('Please enter your country.');
       return;
     }
 
     setLoading(true);
     setErrorMessage(null);
 
-    const shippingAddress: ShippingAddress = {
-      fullName,
-      phone,
-      street,
-      city,
-      state,
-      postalCode,
-      country,
-      name: fullName,
-      line1: street,
-      postcode: postalCode,
+    const shippingAddress: ShippingAddress & { email: string } = {
+      fullName: trimmedName,
+      email: trimmedEmail,
+      phone: trimmedPhone,
+      street: trimmedStreet,
+      city: trimmedCity,
+      state: trimmedState,
+      postalCode: trimmedPostal,
+      country: trimmedCountry,
+      name: trimmedName,
+      line1: trimmedStreet,
+      postcode: trimmedPostal,
     };
 
     try {
@@ -109,12 +177,15 @@ export default function CheckoutModal() {
         shippingAddress,
         currency,
         sizingKitVoucherCode: appliedVoucherCode || undefined,
-        orderNotes: orderNotes || undefined,
+        orderNotes: orderNotes.trim() || undefined,
         paymentMethod,
       });
 
       const razorpayOrderId = checkoutRes.razorpayOrderId;
-      const razorpayKeyId = checkoutRes.razorpayKeyId || 'rzp_test_HeirestDemoKey2026';
+      const razorpayKeyId = checkoutRes.razorpayKeyId;
+      if (!razorpayKeyId) {
+        throw new Error('Payment gateway is not configured on the server.');
+      }
       const orderId = checkoutRes.id;
       const amountInCents = checkoutRes.amountInCents || Math.round(finalTotalUSD * 100);
 
@@ -128,9 +199,9 @@ export default function CheckoutModal() {
           description: `Order ${checkoutRes.orderNumber} - Bespoke Commission`,
           order_id: razorpayOrderId,
           prefill: {
-            name: fullName,
-            email,
-            contact: phone,
+            name: trimmedName,
+            email: trimmedEmail,
+            contact: trimmedPhone,
           },
           notes: {
             orderId,
@@ -181,7 +252,23 @@ export default function CheckoutModal() {
         }
       );
     } catch (err: any) {
-      setErrorMessage(err?.response?.data?.error?.message || err?.message || 'Checkout failed. Please try again.');
+      if (err?.response?.status === 401) {
+        checkoutClose();
+        openAuthModal('login', undefined, 'Your session expired. Please sign in to complete payment.');
+        setLoading(false);
+        return;
+      }
+      const errObj = err?.response?.data?.error;
+      const fieldErrs = errObj?.details?.fieldErrors;
+      let detail = '';
+      if (fieldErrs && typeof fieldErrs === 'object') {
+        const parts: string[] = [];
+        Object.entries(fieldErrs).forEach(([k, v]) => {
+          if (Array.isArray(v) && v.length > 0) parts.push(`${k}: ${v.join(', ')}`);
+        });
+        if (parts.length > 0) detail = ` (${parts.join(' · ')})`;
+      }
+      setErrorMessage((errObj?.message || err?.message || 'Checkout failed. Please try again.') + detail);
       setLoading(false);
     }
   };
@@ -393,12 +480,13 @@ export default function CheckoutModal() {
                         />
                       </div>
                       <div>
-                        <label className="section-label block mb-1">State / Province</label>
+                        <label className="section-label block mb-1">State / Province *</label>
                         <input
                           type="text"
                           value={state}
                           onChange={(e) => setState(e.target.value)}
                           className="input-underline"
+                          required
                         />
                       </div>
                       <div>
@@ -408,15 +496,17 @@ export default function CheckoutModal() {
                           value={postalCode}
                           onChange={(e) => setPostalCode(e.target.value)}
                           className="input-underline"
+                          required
                         />
                       </div>
                       <div>
-                        <label className="section-label block mb-1">Country</label>
+                        <label className="section-label block mb-1">Country *</label>
                         <input
                           type="text"
                           value={country}
                           onChange={(e) => setCountry(e.target.value)}
                           className="input-underline"
+                          required
                         />
                       </div>
                     </div>

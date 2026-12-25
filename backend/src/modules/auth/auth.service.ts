@@ -89,6 +89,9 @@ export const authService = {
         throw new ApiError(401, 'Invalid email or password');
       }
     } else if (input.otpCode) {
+      if (env.NODE_ENV === 'production') {
+        throw new ApiError(403, 'OTP login is disabled. Please sign in with your password or Google.');
+      }
       if (input.otpCode !== '123456' && input.otpCode.length < 4) {
         throw new ApiError(401, 'Invalid verification code');
       }
@@ -117,6 +120,9 @@ export const authService = {
   },
 
   async verifyOtp(email: string, otpCode: string) {
+    if (env.NODE_ENV === 'production') {
+      throw new ApiError(403, 'OTP login is disabled. Please sign in with your password or Google.');
+    }
     if (otpCode.length < 4) {
       throw new ApiError(400, 'Invalid OTP code');
     }
@@ -217,6 +223,9 @@ export const authService = {
   },
 
   async loginAsDemo(role: 'customer' | 'admin') {
+    if (env.NODE_ENV === 'production' && env.ALLOW_DEMO_AUTH.toLowerCase() !== 'true') {
+      throw new ApiError(403, 'Demo login is disabled in production.');
+    }
     const email = role === 'admin' ? 'admin@heirest.com' : 'india@heirest.co';
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {

@@ -67,9 +67,10 @@ interface JewelryStore {
   isAuthenticated: boolean;
   authModalOpen: boolean;
   authModalView: AuthModalView;
+  authNotice: string | null;
   postAuthRedirect: string | null;
 
-  openAuthModal: (view?: AuthModalView, redirect?: string) => void;
+  openAuthModal: (view?: AuthModalView, redirect?: string, notice?: string) => void;
   closeAuthModal: () => void;
   setAuthModalView: (view: AuthModalView) => void;
 
@@ -89,7 +90,7 @@ interface JewelryStore {
   cart: CartItem[];
   cartOpen: () => void;
   cartClose: () => void;
-  addToCart: (productId: string, config: JewelryConfig, selectedOptions?: Record<string, string>) => void;
+  addToCart: (productId: string, config: JewelryConfig, selectedOptions?: Record<string, string>) => boolean;
   removeFromCart: (itemId: string) => void;
   updateCartItemQty: (itemId: string, qty: number) => void;
   clearCart: () => void;
@@ -210,13 +211,19 @@ export const useJewelryStore = create<JewelryStore>()(
       isAuthenticated: false,
       authModalOpen: false,
       authModalView: 'login',
+      authNotice: null,
       postAuthRedirect: null,
 
-      openAuthModal: (view = 'login', redirect) =>
-        set({ authModalOpen: true, authModalView: view, postAuthRedirect: redirect ?? null }),
+      openAuthModal: (view = 'login', redirect, notice) =>
+        set({
+          authModalOpen: true,
+          authModalView: view,
+          postAuthRedirect: redirect ?? null,
+          authNotice: notice ?? null,
+        }),
 
       closeAuthModal: () =>
-        set({ authModalOpen: false, postAuthRedirect: null }),
+        set({ authModalOpen: false, postAuthRedirect: null, authNotice: null }),
 
       setAuthModalView: (view) => set({ authModalView: view }),
 
@@ -232,6 +239,7 @@ export const useJewelryStore = create<JewelryStore>()(
           token,
           isAuthenticated: true,
           authModalOpen: false,
+          authNotice: null,
           savedDesigns: mergedDesigns,
         });
       },
@@ -307,7 +315,12 @@ export const useJewelryStore = create<JewelryStore>()(
       setActiveAccountTab: (tab) => set({ activeAccountTab: tab }),
 
       addToCart: (productId, config, selectedOptions) => {
-        const { catalog, categories, pricingRates } = get();
+        const { isAuthenticated, token, openAuthModal, catalog, categories, pricingRates } = get();
+        const liveToken = token || localStorage.getItem('heirest-token');
+        if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
+          openAuthModal('login', undefined, 'Please sign in to add items to your bag.');
+          return false;
+        }
         const product = catalog.find((p) => p.id === productId || p.slug === productId);
         const cleanedOptions: Record<string, string> = {};
         if (selectedOptions) {
@@ -336,7 +349,7 @@ export const useJewelryStore = create<JewelryStore>()(
             addedAt: new Date().toISOString(),
           };
           set((state) => ({ cart: [...state.cart, item], isCartOpen: true }));
-          return;
+          return true;
         }
 
         const cat = categories.find(
@@ -376,6 +389,7 @@ export const useJewelryStore = create<JewelryStore>()(
           addedAt: new Date().toISOString(),
         };
         set((state) => ({ cart: [...state.cart, item], isCartOpen: true }));
+        return true;
       },
 
       removeFromCart: (itemId) =>
@@ -440,7 +454,16 @@ export const useJewelryStore = create<JewelryStore>()(
       // ── Orders & Checkout ──────────────────────────────────────
       orders: MOCK_ORDERS,
       isCheckoutOpen: false,
-      checkoutOpen: () => set({ isCheckoutOpen: true, isCartOpen: false }),
+      checkoutOpen: () => {
+        const { isAuthenticated, token, openAuthModal } = get();
+        const liveToken = token || localStorage.getItem('heirest-token');
+        if (!isAuthenticated || !liveToken || isMockToken(liveToken)) {
+          set({ isCartOpen: false, isCheckoutOpen: false });
+          openAuthModal('login', undefined, 'Please sign in to proceed to checkout and payment.');
+          return;
+        }
+        set({ isCheckoutOpen: true, isCartOpen: false });
+      },
       checkoutClose: () => set({ isCheckoutOpen: false }),
       appliedVoucherCode: null,
       setAppliedVoucherCode: (code) => set({ appliedVoucherCode: code }),

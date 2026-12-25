@@ -87,6 +87,7 @@ export default function AuthDrawer() {
   const {
     authModalOpen,
     authModalView,
+    authNotice,
     closeAuthModal,
     setAuthModalView,
     onAuthSuccess,
@@ -219,10 +220,16 @@ export default function AuthDrawer() {
     }
   };
   const handleApple = async () => {
+    setLoginError('');
+    setRegError('');
     try {
       const res = await authApi.loginWithApple();
       handleSuccess(res.user, res.token);
-    } catch { /* silent */ }
+    } catch {
+      const message = 'Apple sign-in is not currently enabled. Please sign in with email or Google.';
+      if (authModalView === 'register') setRegError(message);
+      else setLoginError(message);
+    }
   };
   const handleDemo = async () => {
     const res = await authApi.loginAsDemo();
@@ -359,6 +366,18 @@ export default function AuthDrawer() {
 
             {/* Content */}
             <div className="flex-1 px-8 py-8">
+              {authNotice && (
+                <div
+                  className="mb-5 px-4 py-3 text-xs font-sans border"
+                  style={{
+                    backgroundColor: 'rgba(197,168,128,0.12)',
+                    borderColor: 'var(--color-champagne)',
+                    color: 'var(--color-espresso)',
+                  }}
+                >
+                  {authNotice}
+                </div>
+              )}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={authModalView}
@@ -411,34 +430,38 @@ function LoginView({
         Sign in to access your Vault, Designs & live orders.
       </p>
 
-      {/* Demo buttons */}
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        <button
-          onClick={onDemo}
-          className="flex items-center justify-center gap-2 py-2.5 text-[0.6rem] tracking-widest uppercase font-mono border transition-all hover:opacity-90"
-          style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-champagne)', borderColor: 'var(--color-espresso)' }}
-        >
-          <Sparkles size={11} />
-          Customer Demo
-        </button>
-        <button
-          onClick={onAdminDemo}
-          className="flex items-center justify-center gap-2 py-2.5 text-[0.6rem] tracking-widest uppercase font-mono border transition-all hover:opacity-90"
-          style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}
-        >
-          <Shield size={11} />
-          Admin Demo
-        </button>
-      </div>
-      <p className="text-center text-[0.58rem] font-mono mb-5" style={{ color: 'var(--color-stone)' }}>
-        @indiemoxley · Customer &nbsp;|&nbsp; admin@heirest.com · Admin
-      </p>
+      {/* Demo buttons (development only) */}
+      {import.meta.env.DEV && (
+        <>
+          <div className="grid grid-cols-2 gap-3 mb-5">
+            <button
+              onClick={onDemo}
+              className="flex items-center justify-center gap-2 py-2.5 text-[0.6rem] tracking-widest uppercase font-mono border transition-all hover:opacity-90"
+              style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-champagne)', borderColor: 'var(--color-espresso)' }}
+            >
+              <Sparkles size={11} />
+              Customer Demo
+            </button>
+            <button
+              onClick={onAdminDemo}
+              className="flex items-center justify-center gap-2 py-2.5 text-[0.6rem] tracking-widest uppercase font-mono border transition-all hover:opacity-90"
+              style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)', borderColor: 'var(--color-champagne)' }}
+            >
+              <Shield size={11} />
+              Admin Demo
+            </button>
+          </div>
+          <p className="text-center text-[0.58rem] font-mono mb-5" style={{ color: 'var(--color-stone)' }}>
+            @indiemoxley · Customer &nbsp;|&nbsp; admin@heirest.com · Admin
+          </p>
 
-      <div className="flex items-center gap-3 mb-5">
-        <div className="flex-1 h-px" style={{ backgroundColor: 'var(--color-hairline)' }} />
-        <span className="text-[0.6rem] tracking-widest uppercase font-mono" style={{ color: 'var(--color-stone)' }}>or</span>
-        <div className="flex-1 h-px" style={{ backgroundColor: 'var(--color-hairline)' }} />
-      </div>
+          <div className="flex items-center gap-3 mb-5">
+            <div className="flex-1 h-px" style={{ backgroundColor: 'var(--color-hairline)' }} />
+            <span className="text-[0.6rem] tracking-widest uppercase font-mono" style={{ color: 'var(--color-stone)' }}>or</span>
+            <div className="flex-1 h-px" style={{ backgroundColor: 'var(--color-hairline)' }} />
+          </div>
+        </>
+      )}
 
       <form onSubmit={onSubmit} className="space-y-5">
         <div>

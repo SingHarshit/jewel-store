@@ -41,11 +41,12 @@ export default function SizingKitPage() {
   const [added, setAdded] = useState(false);
 
   const handleAdd = () => {
-    addToCart('sizing-kit', {
+    const ok = addToCart('sizing-kit', {
       category: 'RG', style: 'SL', setting: 'BEZ', cut: 'RND',
       caratWeight: 0, metalPurity: '9K', metalColor: 'YG',
       stone: 'WLD', orientation: 'NS', stoneCount: 0, quantity: 1,
     });
+    if (!ok) return;
     setAdded(true);
     setTimeout(() => setAdded(false), 2500);
   };

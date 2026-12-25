@@ -7,11 +7,11 @@ export const loginSchema = z.object({
 });
 
 export const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  firstName: z.string().optional(),
-  lastName: z.string().optional(),
-  authorHandle: z.string().min(2).max(30).optional()
+  email: z.string().trim().email(),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
+  firstName: z.string().trim().max(80).optional(),
+  lastName: z.string().trim().max(80).optional(),
+  authorHandle: z.string().trim().min(2).max(30).optional()
 });
 
 export const magicLinkSchema = z.object({

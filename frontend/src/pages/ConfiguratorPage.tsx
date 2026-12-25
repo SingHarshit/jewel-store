@@ -307,7 +307,8 @@ export default function ConfiguratorPage() {
       }
     }
 
-    addToCart(product.id, config, selectedOptions);
+    const ok = addToCart(product.id, config, selectedOptions);
+    if (!ok) return;
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 2000);
   };

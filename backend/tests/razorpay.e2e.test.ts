@@ -287,7 +287,16 @@ describe('Razorpay Payment Gateway & Order Lifecycle E2E Suite', () => {
         .set('Authorization', `Bearer ${customerToken}`)
         .send({
           items: [{ id: 'ci-fail', productId: 'rg-001', priceUSD: 1500, quantity: 1 }],
-          shippingAddress: { fullName: 'India Moxley' }
+          shippingAddress: {
+            fullName: 'India Moxley',
+            email: 'india@heirest.co',
+            phone: '+61 400 123 456',
+            street: '42 Balmoral Avenue',
+            city: 'Sydney',
+            state: 'NSW',
+            postalCode: '2041',
+            country: 'Australia'
+          }
         });
 
       const order = checkoutRes.body;
@@ -313,7 +322,16 @@ describe('Razorpay Payment Gateway & Order Lifecycle E2E Suite', () => {
         .set('Authorization', `Bearer ${customerToken}`)
         .send({
           items: [{ id: 'ci-cancel', productId: 'rg-001', priceUSD: 2400, quantity: 1 }],
-          shippingAddress: { fullName: 'India Moxley' }
+          shippingAddress: {
+            fullName: 'India Moxley',
+            email: 'india@heirest.co',
+            phone: '+61 400 123 456',
+            street: '42 Balmoral Avenue',
+            city: 'Sydney',
+            state: 'NSW',
+            postalCode: '2041',
+            country: 'Australia'
+          }
         });
 
       const order = checkoutRes.body;
@@ -337,7 +355,16 @@ describe('Razorpay Payment Gateway & Order Lifecycle E2E Suite', () => {
         .set('Authorization', `Bearer ${customerToken}`)
         .send({
           items: [{ id: 'ci-refund', productId: 'rg-001', priceUSD: 3000, quantity: 1 }],
-          shippingAddress: { fullName: 'India Moxley' }
+          shippingAddress: {
+            fullName: 'India Moxley',
+            email: 'india@heirest.co',
+            phone: '+61 400 123 456',
+            street: '42 Balmoral Avenue',
+            city: 'Sydney',
+            state: 'NSW',
+            postalCode: '2041',
+            country: 'Australia'
+          }
         });
 
       const order = checkoutRes.body;
@@ -396,7 +423,16 @@ describe('Razorpay Payment Gateway & Order Lifecycle E2E Suite', () => {
         .set('Authorization', `Bearer ${customerToken}`)
         .send({
           items: [{ id: 'ci-wh', productId: 'rg-001', priceUSD: 1800, quantity: 1 }],
-          shippingAddress: { fullName: 'India Moxley' }
+          shippingAddress: {
+            fullName: 'India Moxley',
+            email: 'india@heirest.co',
+            phone: '+61 400 123 456',
+            street: '42 Balmoral Avenue',
+            city: 'Sydney',
+            state: 'NSW',
+            postalCode: '2041',
+            country: 'Australia'
+          }
         });
 
       const order = checkoutRes.body;

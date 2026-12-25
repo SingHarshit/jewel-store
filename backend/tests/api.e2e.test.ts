@@ -624,7 +624,16 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
               quantity: 1
             }
           ],
-          shippingAddress: { fullName: 'India Moxley' }
+          shippingAddress: {
+            fullName: 'India Moxley',
+            email: 'india@heirest.co',
+            phone: '+61 400 123 456',
+            street: '42 Balmoral Avenue',
+            city: 'Sydney',
+            state: 'NSW',
+            postalCode: '2041',
+            country: 'Australia'
+          }
         });
       expect(missingRes.status).toBe(400);
 
@@ -645,7 +654,16 @@ describe('Heirest Jewelry API E2E Suite (Prisma + PostgreSQL)', () => {
               }
             }
           ],
-          shippingAddress: { fullName: 'India Moxley' }
+          shippingAddress: {
+            fullName: 'India Moxley',
+            email: 'india@heirest.co',
+            phone: '+61 400 123 456',
+            street: '42 Balmoral Avenue',
+            city: 'Sydney',
+            state: 'NSW',
+            postalCode: '2041',
+            country: 'Australia'
+          }
         });
       expect(okRes.status).toBe(201);
       expect(okRes.body.items[0].selectedOptions).toEqual({

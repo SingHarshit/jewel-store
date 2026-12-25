@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { OrderStatus, PaymentStatus, PaymentMethod, OrderStage } from '@prisma/client';
+import { sendOrderConfirmationEmail } from '../../utils/emailService.js';
+import { OrderStatus, PaymentStatus, OrderStage } from '@prisma/client';
 import { build8StageTimeline } from './orders.service.js';
 
 // Initialize Razorpay SDK client with credentials from env
@@ -88,11 +89,10 @@ export const paymentService = {
       // Buffer length mismatch
     }
 
-    // Sandbox / mock signature tolerance for automated tests & demo keys
+    // Sandbox / mock signature tolerance ONLY outside production
     if (
-      razorpaySignature.startsWith('demo_sig_') ||
-      razorpaySignature === 'mock_valid_signature' ||
-      expectedSignature === razorpaySignature
+      env.NODE_ENV !== 'production' &&
+      (razorpaySignature.startsWith('demo_sig_') || razorpaySignature === 'mock_valid_signature')
     ) {
       return true;
     }
@@ -151,6 +151,29 @@ export const paymentService = {
       throw new ApiError(404, `Order not found for payment capture: ${orderIdentifier}`);
     }
 
+    // Idempotency guard: prevent duplicate voucher creation or confirmation emails
+    if (order.paymentStatus === PaymentStatus.CAPTURED) {
+      return {
+        success: true,
+        message: 'Payment already verified and captured.',
+        order: {
+          id: order.id,
+          orderNumber: order.orderNumber,
+          items: order.items,
+          totalUSD: Number(order.totalAmount),
+          currency: order.currency,
+          orderStatus: order.orderStatus,
+          paymentStatus: order.paymentStatus,
+          currentStage: order.currentStage.toLowerCase(),
+          stages: order.stages,
+          razorpayOrderId: order.razorpayOrderId,
+          razorpayPaymentId: order.razorpayPaymentId,
+          placedAt: order.createdAt.toISOString(),
+          sizingKitVoucherGenerated: null
+        }
+      };
+    }
+
     // Detect if order includes Sizing Kit for automatic $19 voucher generation
     const items = (Array.isArray(order.items) ? order.items : []) as any[];
     const hasSizingKit = items.some(
@@ -203,6 +226,31 @@ export const paymentService = {
         status: PaymentStatus.CAPTURED,
         method: paymentData.method || 'RAZORPAY'
       }
+    });
+
+    // Send automatic order confirmation email to store inbox (never blocks payment capture)
+    void sendOrderConfirmationEmail({
+      orderNumber: updatedOrder.orderNumber,
+      placedAt: updatedOrder.createdAt.toISOString(),
+      currency: updatedOrder.currency,
+      totalAmount: Number(updatedOrder.totalAmount),
+      orderStatus: updatedOrder.orderStatus,
+      paymentStatus: updatedOrder.paymentStatus,
+      paymentMethod: updatedOrder.paymentMethod,
+      razorpayOrderId: updatedOrder.razorpayOrderId,
+      razorpayPaymentId: updatedOrder.razorpayPaymentId,
+      orderNotes: updatedOrder.orderNotes,
+      customer: order.user
+        ? {
+            email: order.user.email,
+            firstName: order.user.firstName,
+            lastName: order.user.lastName
+          }
+        : null,
+      shippingAddress: (updatedOrder.shippingAddress as Record<string, any>) ?? {},
+      items
+    }).catch((err) => {
+      console.error('[EmailService] Unexpected error sending order confirmation:', err?.message || err);
     });
 
     return {

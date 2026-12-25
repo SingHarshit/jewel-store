@@ -7,6 +7,9 @@ import { routes } from './routes.js';
 
 export const app = express();
 
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' }

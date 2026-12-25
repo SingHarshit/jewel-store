@@ -148,96 +148,21 @@ export const DEMO_ADMIN: User = {
   createdAt: '2023-01-01T00:00:00Z',
 };
 
-const DEMO_TOKEN = 'mock-jwt-demo-collector-token';
-const DEMO_ADMIN_TOKEN = 'mock-jwt-admin-heirest-token';
-
-// Internal type for mock localStorage user (with hashed password)
-type MockUserRecord = User & { _password?: string };
-
-
-// ── localStorage mock persistence helpers ─────────────────────
-function getMockUsers(): MockUserRecord[] {
-  try {
-    return JSON.parse(localStorage.getItem('heirest-mock-users') ?? '[]');
-  } catch {
-    return [];
-  }
-}
-function saveMockUsers(users: MockUserRecord[]): void {
-  localStorage.setItem('heirest-mock-users', JSON.stringify(users));
-}
-
-function generateHandle(firstName: string, lastName: string): string {
-  const base = `@${firstName.toLowerCase()}${lastName.toLowerCase().slice(0, 4)}`;
-  return base.replace(/[^a-z@]/g, '');
-}
-
-function buildTokenFor(userId: string): string {
-  return `mock-jwt-${userId}-${Date.now()}`;
-}
-
 // ---------------------------------------------------------------
-// Auth API  (tries real backend → falls back to localStorage mock)
+// Auth API
 // ---------------------------------------------------------------
 export const authApi = {
   /** POST /auth/register */
-  register: (payload: RegisterPayload): Promise<AuthResponse> =>
-    withFallback(
-      async () => (await client.post<AuthResponse>('/auth/register', payload)).data,
-      (() => {
-        const users = getMockUsers();
-        if (users.find((u) => u.email === payload.email)) {
-          throw new Error('Email already registered');
-        }
-        const newUser: User = {
-          id: `usr-${Date.now()}`,
-          firstName: payload.firstName,
-          lastName: payload.lastName,
-          email: payload.email,
-          authorHandle: payload.authorHandle
-            ? `@${payload.authorHandle.replace(/^@/, '')}`
-            : generateHandle(payload.firstName, payload.lastName),
-          membershipTier: 'Private Client',
-          role: 'customer',
-          sizingKitVoucherCode: `HEIREST-KIT-${Math.floor(10 + Math.random() * 90)}`,
-          savedSizes: [],
-          createdAt: new Date().toISOString(),
-        };
-        const record: MockUserRecord = { ...newUser, _password: payload.password };
-        saveMockUsers([...users, record]);
-        const token = buildTokenFor(newUser.id);
-        localStorage.setItem('heirest-token', token);
-        localStorage.setItem('heirest-auth-user', JSON.stringify(newUser));
-        return { user: newUser, token };
-      })()
-    ),
+  register: async (payload: RegisterPayload): Promise<AuthResponse> => {
+    const res = await client.post<AuthResponse>('/auth/register', payload);
+    return res.data;
+  },
 
   /** POST /auth/login */
-  login: (payload: LoginPayload): Promise<AuthResponse> =>
-    withFallback(
-      async () => (await client.post<AuthResponse>('/auth/login', payload)).data,
-      (() => {
-        // Check if logging in as admin
-        if (payload.email === 'admin@heirest.com') {
-          localStorage.setItem('heirest-token', DEMO_ADMIN_TOKEN);
-          localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_ADMIN));
-          return { user: DEMO_ADMIN, token: DEMO_ADMIN_TOKEN };
-        }
-        const users = getMockUsers();
-        const found = users.find(
-          (u) =>
-            u.email === payload.email &&
-            (payload.password === undefined || u._password === payload.password)
-        );
-        if (!found) throw new Error('Invalid credentials');
-        const { _password: _p, ...user } = found as MockUserRecord;
-        void _p;
-        const token = buildTokenFor(user.id);
-        localStorage.setItem('heirest-token', token);
-        localStorage.setItem('heirest-auth-user', JSON.stringify(user));
-        return { user, token };
-      })()
-    ),
+  login: async (payload: LoginPayload): Promise<AuthResponse> => {
+    const res = await client.post<AuthResponse>('/auth/login', payload);
+    return res.data;
+  },
 
   /** POST /auth/magic-link  (simulated OTP — always succeeds in demo) */
   requestMagicLink: (email: string): Promise<{ sent: boolean }> =>
@@ -248,35 +173,10 @@ export const authApi = {
     ),
 
   /** POST /auth/magic-link/verify */
-  verifyOtp: (email: string, otpCode: string): Promise<AuthResponse> =>
-    withFallback(
-      async () =>
-        (await client.post<AuthResponse>('/auth/magic-link/verify', { email, otpCode })).data,
-      (() => {
-        // Any 6-digit code passes in demo
-        if (otpCode.length !== 6) throw new Error('Invalid OTP');
-        const users = getMockUsers();
-        const found = users.find((u: any) => u.email === email);
-        const user: User = found
-          ? (found as any)
-          : {
-              id: `usr-otp-${Date.now()}`,
-              firstName: email.split('@')[0],
-              lastName: '',
-              email,
-              authorHandle: `@${email.split('@')[0]}`,
-              membershipTier: 'Private Client' as const,
-              role: 'customer' as const,
-              sizingKitVoucherCode: `HEIREST-KIT-${Math.floor(10 + Math.random() * 90)}`,
-              savedSizes: [],
-              createdAt: new Date().toISOString(),
-            };
-        const token = buildTokenFor(user.id);
-        localStorage.setItem('heirest-token', token);
-        localStorage.setItem('heirest-auth-user', JSON.stringify(user));
-        return { user, token };
-      })()
-    ),
+  verifyOtp: async (email: string, otpCode: string): Promise<AuthResponse> => {
+    const res = await client.post<AuthResponse>('/auth/magic-link/verify', { email, otpCode });
+    return res.data;
+  },
 
   /** GET /auth/config — public auth configuration (never exposes secrets) */
   getConfig: async (): Promise<{ googleClientId: string | null }> => {
@@ -344,51 +244,23 @@ export const authApi = {
     return (await client.post<AuthResponse>('/auth/oauth/google', { credential })).data;
   },
 
-  /** POST /auth/oauth/apple  (simulated) */
-  loginWithApple: (): Promise<AuthResponse> =>
-    withFallback(
-      async () => (await client.post<AuthResponse>('/auth/oauth/apple')).data,
-      (() => {
-        const user: User = {
-          id: `usr-apple-${Date.now()}`,
-          firstName: 'Charlotte',
-          lastName: 'Ashworth',
-          email: `charlotte.ashworth.${Date.now()}@icloud.com`,
-          authorHandle: '@charlotteashworth',
-          membershipTier: 'Private Client',
-          role: 'customer',
-          sizingKitVoucherCode: `HEIREST-KIT-${Math.floor(10 + Math.random() * 90)}`,
-          savedSizes: [],
-          createdAt: new Date().toISOString(),
-        };
-        const token = buildTokenFor(user.id);
-        localStorage.setItem('heirest-token', token);
-        localStorage.setItem('heirest-auth-user', JSON.stringify(user));
-        return { user, token };
-      })()
-    ),
+  /** POST /auth/oauth/apple */
+  loginWithApple: async (): Promise<AuthResponse> => {
+    const res = await client.post<AuthResponse>('/auth/oauth/apple');
+    return res.data;
+  },
 
-  /** 1-click Demo Customer login  (@indiemoxley) */
-  loginAsDemo: (): Promise<AuthResponse> =>
-    withFallback(
-      async () => (await client.post<AuthResponse>('/auth/demo/customer')).data,
-      () => {
-        localStorage.setItem('heirest-token', DEMO_TOKEN);
-        localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_USER));
-        return { user: DEMO_USER, token: DEMO_TOKEN };
-      }
-    ),
+  /** 1-click Demo Customer login  (@indiemoxley) — dev only */
+  loginAsDemo: async (): Promise<AuthResponse> => {
+    const res = await client.post<AuthResponse>('/auth/demo/customer');
+    return res.data;
+  },
 
-  /** 1-click Demo Admin login  (admin@heirest.com) */
-  loginAsAdmin: (): Promise<AuthResponse> =>
-    withFallback(
-      async () => (await client.post<AuthResponse>('/auth/demo/admin')).data,
-      () => {
-        localStorage.setItem('heirest-token', DEMO_ADMIN_TOKEN);
-        localStorage.setItem('heirest-auth-user', JSON.stringify(DEMO_ADMIN));
-        return { user: DEMO_ADMIN, token: DEMO_ADMIN_TOKEN };
-      }
-    ),
+  /** 1-click Demo Admin login  (admin@heirest.com) — dev only */
+  loginAsAdmin: async (): Promise<AuthResponse> => {
+    const res = await client.post<AuthResponse>('/auth/demo/admin');
+    return res.data;
+  },
 
   /** GET /auth/me  — validates token on app load */
   me: (): Promise<User | null> =>
@@ -482,74 +354,24 @@ export const ordersApi = {
       MOCK_ORDERS.find((o) => o.id === id) ?? null
     ),
 
-  checkout: (payload: CheckoutPayload) =>
-    withFallback(
-      async () => (await client.post<any>('/orders/checkout', payload)).data,
-      (() => {
-        const subtotal = payload.items.reduce(
-          (sum, item) => sum + (item.priceUSD || 2500) * (item.quantity || 1),
-          0
-        );
-        const discount = payload.sizingKitVoucherCode ? 19 : 0;
-        const total = Math.max(0, subtotal - discount);
-        const randomNum = Math.floor(1000 + Math.random() * 9000);
-        const orderNumber = `HRS-${new Date().getFullYear()}-${randomNum}`;
-        const razorpayOrderId = `order_mock_${Date.now().toString(36)}`;
+  checkout: async (payload: CheckoutPayload) => {
+    const res = await client.post<any>('/orders/checkout', payload);
+    return res.data;
+  },
 
-        return {
-          id: `ord-local-${Date.now()}`,
-          orderNumber,
-          totalUSD: total,
-          totalAmount: total,
-          amountInCents: Math.round(total * 100),
-          currency: payload.currency || 'USD',
-          orderStatus: 'PENDING_PAYMENT' as const,
-          paymentStatus: 'PENDING' as const,
-          razorpayOrderId,
-          razorpayKeyId: 'rzp_test_HeirestDemoKey2026',
-          currentStage: 'specs_locked' as const,
-          stages: [
-            { stage: 'specs_locked', label: '01. Specs Locked', description: 'Your configuration has been confirmed and sent to our design studio.', isActive: true, isPending: false },
-            { stage: 'cad_approval', label: '02. 3D CAD Render Approval', description: 'Our master jeweller has created a precision 3D CAD render.', isActive: false, isPending: true },
-            { stage: 'metal_casting', label: '03. Metal Casting', description: 'Your ring is being cast in solid gold.', isActive: false, isPending: true },
-            { stage: 'stone_selection', label: '04. Hand-Picked Stone Selection', description: 'Our gemologist hand-selects your stone.', isActive: false, isPending: true },
-            { stage: 'master_setting', label: '05. Master Setting', description: 'Your stone is hand-set by our master setter.', isActive: false, isPending: true },
-            { stage: 'hand_polishing', label: '06. Hand Polishing', description: 'Your piece is brought to a mirror finish.', isActive: false, isPending: true },
-            { stage: 'quality_control', label: '07. 8-Point Quality Control', description: 'Independent gemological inspection.', isActive: false, isPending: true },
-            { stage: 'dispatched', label: '08. Insured DHL Express Dispatch', description: 'Your piece ships fully insured.', isActive: false, isPending: true }
-          ],
-          voucherApplied: discount > 0,
-          voucherDiscount: discount,
-          placedAt: new Date().toISOString()
-        };
-      })()
-    ),
+  verifyPayment: async (payload: RazorpayVerificationPayload) => {
+    const res = await client.post<any>('/orders/verify-payment', payload);
+    return res.data;
+  },
 
-  verifyPayment: (payload: RazorpayVerificationPayload) =>
-    withFallback(
-      async () => (await client.post<any>('/orders/verify-payment', payload)).data,
-      (() => {
-        return {
-          success: true,
-          message: 'Payment verified and captured. 8-stage manufacturing pipeline unlocked.',
-          order: {
-            id: payload.orderId,
-            orderStatus: 'PLACED',
-            paymentStatus: 'CAPTURED',
-            currentStage: 'specs_locked',
-            razorpayPaymentId: payload.razorpayPaymentId,
-            razorpayOrderId: payload.razorpayOrderId
-          },
-          sizingKitVoucherGenerated: `HEIREST-KIT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
-        };
-      })()
-    ),
-
-  reportPaymentFailure: (payload: PaymentFailurePayload) =>
-    withFallback(
-      async () => (await client.post<any>('/orders/payment-failed', payload)).data,
-      { success: false, message: 'Payment recorded as failed.' }
-    ),
+  reportPaymentFailure: async (payload: PaymentFailurePayload) => {
+    try {
+      const res = await client.post<any>('/orders/payment-failed', payload);
+      return res.data;
+    } catch {
+      return { success: false, message: 'Could not record payment failure.' };
+    }
+  },
 
   cancelOrder: (orderId: string, reason?: string) =>
     withFallback(

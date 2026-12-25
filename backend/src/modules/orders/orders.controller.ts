@@ -1,5 +1,6 @@
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { env } from '../../config/env.js';
 import { ordersService } from './orders.service.js';
 import { paymentService } from './payment.service.js';
 
@@ -11,7 +12,8 @@ export const ordersController = {
 
   getById: asyncHandler(async (req, res) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const order = await ordersService.getOrderById(id, req.user?.id);
+    const isAdmin = req.user?.role === 'admin';
+    const order = await ordersService.getOrderById(id, isAdmin ? undefined : req.user?.id);
     res.status(200).json(order);
   }),
 
@@ -30,12 +32,14 @@ export const ordersController = {
       );
     }
 
+    const isAdmin = req.user?.role === 'admin';
     const result = await ordersService.verifyPayment({
       orderId,
       razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature,
-      method
+      method,
+      userId: isAdmin ? undefined : req.user!.id
     });
 
     res.status(200).json(result);
@@ -49,13 +53,15 @@ export const ordersController = {
       throw new ApiError(400, 'Missing orderId for recording failed payment');
     }
 
+    const isAdmin = req.user?.role === 'admin';
     const result = await ordersService.reportPaymentFailure({
       orderId,
       razorpayOrderId,
       razorpayPaymentId,
       errorCode,
       errorDescription,
-      metadata
+      metadata,
+      userId: isAdmin ? undefined : req.user!.id
     });
 
     res.status(200).json(result);
@@ -63,29 +69,35 @@ export const ordersController = {
 
   cancel: asyncHandler(async (req, res) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const { reason } = req.body;
-    const result = await ordersService.cancelOrder(id, req.user?.id, reason);
+    const { reason } = req.body ?? {};
+    const isAdmin = req.user?.role === 'admin';
+    const result = await ordersService.cancelOrder(id, isAdmin ? undefined : req.user?.id, reason);
     res.status(200).json(result);
   }),
 
   refund: asyncHandler(async (req, res) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const { reason, amount } = req.body;
+    const { reason, amount } = req.body ?? {};
     const result = await ordersService.refundOrder(id, reason, amount);
     res.status(200).json(result);
   }),
 
   approveCad: asyncHandler(async (req, res) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const result = await ordersService.approveCad(id, req.user?.id);
+    const isAdmin = req.user?.role === 'admin';
+    const result = await ordersService.approveCad(id, isAdmin ? undefined : req.user?.id);
     res.status(200).json(result);
   }),
 
   webhook: asyncHandler(async (req, res) => {
-    const signature = req.headers['x-razorpay-signature'] as string;
+    const signature = req.headers['x-razorpay-signature'] as string | undefined;
     const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body));
 
-    if (signature) {
+    if (!signature) {
+      if (env.NODE_ENV === 'production') {
+        throw new ApiError(400, 'Missing x-razorpay-signature header');
+      }
+    } else {
       const isValid = paymentService.verifyWebhookSignature(rawBody, signature);
       if (!isValid) {
         throw new ApiError(400, 'Invalid Razorpay webhook signature');

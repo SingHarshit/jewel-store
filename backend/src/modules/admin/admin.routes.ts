@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/rbac.middleware.js';
+import { uploadsRateLimit } from '../../middlewares/rateLimit.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import { adminCategoriesController } from './admin.categories.controller.js';
 import { adminCmsController } from './admin.cms.controller.js';
@@ -50,4 +51,4 @@ adminRoutes.put('/cms', adminCmsController.update);
 adminRoutes.patch('/cms', adminCmsController.update);
 
 // Image Uploads (stored in PostgreSQL)
-adminRoutes.post('/uploads', adminUploadsController.upload);
+adminRoutes.post('/uploads', uploadsRateLimit, adminUploadsController.upload);

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { OrderStage, OrderStatus, PaymentStatus, PaymentMethod } from '@prisma/client';
 import { prisma } from '../../config/db.js';
 import { env } from '../../config/env.js';
@@ -154,7 +155,15 @@ export const ordersService = {
             where: {
               OR: [{ id: { in: productIds } }, { slug: { in: productIds } }]
             },
-            select: { id: true, slug: true, name: true, customOptions: true }
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              customOptions: true,
+              isConfigurable: true,
+              price: true,
+              baseCraftsmanshipFee: true
+            }
           })
         : [];
 
@@ -190,8 +199,27 @@ export const ordersService = {
         }
       }
 
+      const safeQty = Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0
+        ? Math.min(100, Number(item.quantity))
+        : 1;
+
+      // Enforce authoritative server-side pricing for sizing kit and fixed-price catalog items
+      let authoritativePrice = Number(item.priceUSD ?? item.totalPrice ?? 0);
+      if (item.productId === 'sizing-kit') {
+        authoritativePrice = 19;
+      } else if (matched && matched.isConfigurable === false) {
+        authoritativePrice = Number(matched.price ?? matched.baseCraftsmanshipFee ?? authoritativePrice);
+      }
+
+      if (!Number.isFinite(authoritativePrice) || authoritativePrice < 0) {
+        throw new ApiError(400, `Invalid price for item ${item.productName || item.productId}`);
+      }
+
       return {
         ...item,
+        productName: item.productName || matched?.name || item.productId,
+        quantity: safeQty,
+        priceUSD: authoritativePrice,
         ...(Object.keys(selectedOptions).length > 0 ? { selectedOptions } : {})
       };
     });
@@ -200,17 +228,21 @@ export const ordersService = {
       const user = await tx.user.findUnique({ where: { id: userId } });
       if (!user) throw new ApiError(404, 'User not found');
 
-      let subtotal = normalizedItems.reduce((sum, item) => {
-        const itemPrice = Number(item.priceUSD || item.totalPrice || 2500);
+      const subtotal = normalizedItems.reduce((sum, item) => {
+        const itemPrice = Number(item.priceUSD ?? 0);
         const qty = Number(item.quantity || 1);
         return sum + itemPrice * qty;
       }, 0);
 
-      // Voucher deduction logic ($19 discount for sizing kit voucher, supports existing $35 as well)
+      // Strictly validate voucher ownership & single-use status
       let voucherDiscount = 0;
-      if (payload.sizingKitVoucherCode) {
-        // Standardize $19 voucher discount for Sizing Kit voucher
-        voucherDiscount = payload.sizingKitVoucherCode.includes('35') ? 35 : 19;
+      const requestedVoucher = payload.sizingKitVoucherCode?.trim().toUpperCase();
+      if (requestedVoucher) {
+        const ownedVoucher = user.sizingKitVoucherCode?.trim().toUpperCase();
+        if (!ownedVoucher || ownedVoucher !== requestedVoucher || user.sizingKitRedeemed) {
+          throw new ApiError(400, 'Invalid or already redeemed sizing kit voucher code');
+        }
+        voucherDiscount = requestedVoucher.includes('35') ? 35 : 19;
         await tx.user.update({
           where: { id: userId },
           data: { sizingKitRedeemed: true }
@@ -218,7 +250,7 @@ export const ordersService = {
       }
 
       const totalAmount = Math.max(0, subtotal - voucherDiscount);
-      const randomOrderNum = Math.floor(1000 + Math.random() * 9000);
+      const randomOrderNum = `${crypto.randomInt(1000, 9999)}${crypto.randomBytes(1).toString('hex').toUpperCase()}`;
       const orderNumber = `HRS-${new Date().getFullYear()}-${randomOrderNum}`;
 
       // Initialize initial stages
@@ -308,7 +340,21 @@ export const ordersService = {
     razorpayPaymentId: string;
     razorpaySignature: string;
     method?: string;
+    userId?: string;
   }) {
+    if (params.userId) {
+      const owned = await prisma.order.findFirst({
+        where: {
+          OR: [{ id: params.orderId }, { orderNumber: params.orderId }],
+          userId: params.userId
+        },
+        select: { id: true }
+      });
+      if (!owned) {
+        throw new ApiError(404, 'Order not found for payment verification');
+      }
+    }
+
     const isValid = paymentService.verifyPaymentSignature({
       razorpayOrderId: params.razorpayOrderId,
       razorpayPaymentId: params.razorpayPaymentId,
@@ -338,7 +384,20 @@ export const ordersService = {
     errorCode?: string;
     errorDescription?: string;
     metadata?: any;
+    userId?: string;
   }) {
+    if (params.userId) {
+      const owned = await prisma.order.findFirst({
+        where: {
+          OR: [{ id: params.orderId }, { orderNumber: params.orderId }],
+          userId: params.userId
+        },
+        select: { id: true }
+      });
+      if (!owned) {
+        throw new ApiError(404, 'Order not found for recording payment failure');
+      }
+    }
     return await paymentService.processPaymentFailure(params.orderId, params);
   },
 

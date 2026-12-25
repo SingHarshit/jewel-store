@@ -1,8 +1,8 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, Heart } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { COMMUNITY_DESIGNS, PRESS_QUOTES } from '../data/mockCatalog';
+import { PRESS_QUOTES } from '../data/mockCatalog';
 import { formatPrice } from '../utils/pricingEngine';
 import { getPrimaryProductImage, resolveImageUrl } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
@@ -61,9 +61,7 @@ export default function HomePage() {
   const [slideDirection, setSlideDirection] = useState(1);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const [heroMediaFailed, setHeroMediaFailed] = useState<string | null>(null);
-  const carouselRef = useRef<HTMLDivElement>(null);
   const { currency, categories, catalog, cmsSettings } = useJewelryStore();
-  const navigate = useNavigate();
 
   const heroHeadline = cmsSettings.heroHeadline?.trim() || 'Helioraelan';
   const heroSubheadline = cmsSettings.heroSubheadline?.trim() || 'Made with Art, Worn with Grace.';
@@ -723,83 +721,6 @@ export default function HomePage() {
                 </Link>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      {/* ────────────────────────────────────────────────── */}
-      {/* AUTHORED BY YOU — Community Carousel              */}
-      {/* ────────────────────────────────────────────────── */}
-      <section
-        className="py-20 border-t border-b"
-        style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
-      >
-        <div className="max-w-screen-xl mx-auto px-4 md:px-8">
-          <div className="flex items-end justify-between mb-10">
-            <div>
-              <p className="section-label mb-2" style={{ color: 'var(--color-champagne)' }}>Authored By You</p>
-              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-                The Community's Designs
-              </h2>
-            </div>
-          </div>
-        </div>
-
-        {/* Horizontal scroll carousel */}
-        <div
-          ref={carouselRef}
-          className="overflow-x-auto pb-4 px-4 md:px-8"
-          style={{ scrollbarWidth: 'none' }}
-        >
-          <div className="flex gap-4 w-max max-w-none">
-            {COMMUNITY_DESIGNS.map((design) => (
-              <div
-                key={design.id}
-                className="w-72 flex-shrink-0 border group"
-                style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
-              >
-                {/* Visual */}
-                <div
-                  className="h-48 flex items-center justify-center relative overflow-hidden"
-                  style={{ backgroundColor: design.accentColor + '18' }}
-                >
-                  <div
-                    className="w-20 h-20 rounded-full"
-                    style={{ backgroundColor: design.accentColor + '50' }}
-                  />
-                  {/* Timestamp overlay */}
-                  <div className="absolute top-3 right-3">
-                    <span className="font-mono text-[0.6rem] tracking-widest" style={{ color: 'var(--color-stone)' }}>
-                      {design.timestamp}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Info */}
-                <div className="p-4">
-                  <p className="section-label mb-1" style={{ color: 'var(--color-champagne)' }}>
-                    {design.authorHandle}
-                  </p>
-                  <div className="sku-badge mb-2">{design.sku}</div>
-                  <p className="text-xs leading-relaxed" style={{ color: 'var(--color-stone)' }}>
-                    {design.description}
-                  </p>
-                  <div className="flex items-center justify-between mt-4">
-                    <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-mono)' }}>
-                      <Heart size={12} />
-                      <span>{design.likes.toLocaleString()}</span>
-                    </div>
-                    <button
-                      onClick={() => navigate(`/configure/${catalog.find(p => p.id === design.productId)?.slug}?sku=${design.sku}`)}
-                      className="text-[0.65rem] tracking-widest uppercase font-mono px-3 py-1.5 transition-all border hover:bg-[var(--color-espresso)] hover:text-[var(--color-ivory)] hover:border-[var(--color-espresso)]"
-                      style={{ borderColor: 'var(--color-champagne)', color: 'var(--color-champagne)' }}
-                    >
-                      Configure This
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>
