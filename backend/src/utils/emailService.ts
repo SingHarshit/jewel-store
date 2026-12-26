@@ -1,6 +1,12 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type SendMailOptions, type Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
-import { generateOrderInvoicePdf } from './pdfGenerator.js';
+import {
+  HELIORA_SELLER,
+  computeGstBreakdown,
+  generateOrderInvoicePdf,
+  resolveHsnCode,
+  round2
+} from './pdfGenerator.js';
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -17,28 +23,52 @@ function formatAmount(amount: number, currency: string): string {
     return new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en-US', {
       style: 'currency',
       currency: code,
+      minimumFractionDigits: 2,
       maximumFractionDigits: 2
-    }).format(amount);
+    }).format(round2(amount));
   } catch {
-    return `${code} ${amount.toFixed(2)}`;
+    return `${code} ${round2(amount).toFixed(2)}`;
   }
 }
 
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+function formatIst(iso?: string | null): string {
+  if (!iso) return 'Not available';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Not available';
+  return `${d.toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata'
+  })} IST`;
+}
+
 export interface OrderConfirmationEmailInput {
+  orderId?: string | null;
   orderNumber: string;
   placedAt: string;
   currency: string;
   totalAmount: number;
   orderStatus: string;
+  currentStage?: string | null;
   paymentStatus: string;
   paymentMethod?: string | null;
   razorpayOrderId?: string | null;
   razorpayPaymentId?: string | null;
+  trackingNumber?: string | null;
   orderNotes?: string | null;
   customer?: {
+    id?: string | null;
     email?: string | null;
     firstName?: string | null;
     lastName?: string | null;
+    authorHandle?: string | null;
+    membershipTier?: string | null;
+    role?: string | null;
+    createdAt?: string | null;
   } | null;
   shippingAddress: Record<string, any> | null;
   items: any[];
@@ -49,22 +79,71 @@ export interface OrderEmailResult {
   storeEmailSent?: boolean;
   customerEmailSent?: boolean;
   invoiceAttached?: boolean;
+  storeMessageId?: string;
+  customerMessageId?: string;
   reason?: string;
 }
 
-function createTransporter() {
-  const smtpUser = env.SMTP_USER.trim();
-  const smtpPass = env.SMTP_PASS.trim();
-  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && env.SMTP_PORT === 465;
-  return nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure,
-    auth: {
-      user: smtpUser,
-      pass: smtpPass
+// ── Pooled SMTP Transporter (reused across orders for speed) ──
+let cachedTransporter: Transporter | null = null;
+let cachedConfigKey = '';
+
+function getTransporter(): Transporter {
+  const host = env.SMTP_HOST.trim();
+  const port = env.SMTP_PORT;
+  const user = env.SMTP_USER.trim();
+  const pass = env.SMTP_PASS.trim();
+  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && port === 465;
+  const key = `${host}|${port}|${secure}|${user}|${pass.length}`;
+
+  if (cachedTransporter && cachedConfigKey === key) {
+    return cachedTransporter;
+  }
+
+  if (cachedTransporter) {
+    try {
+      cachedTransporter.close();
+    } catch {
+      // ignore close errors
     }
+  }
+
+  cachedTransporter = nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    auth: { user, pass }
   });
+  cachedConfigKey = key;
+  return cachedTransporter;
+}
+
+function isTransientSmtpError(err: any): boolean {
+  const code = String(err?.code || '').toUpperCase();
+  const responseCode = Number(err?.responseCode || 0);
+  if (responseCode >= 400 && responseCode < 500) return true;
+  return ['ETIMEDOUT', 'ECONNRESET', 'ECONNECTION', 'ESOCKET', 'EPIPE'].includes(code);
+}
+
+async function sendWithRetry(
+  transporter: Transporter,
+  mailOptions: SendMailOptions,
+  label: string
+) {
+  try {
+    return await transporter.sendMail(mailOptions);
+  } catch (err: any) {
+    if (!isTransientSmtpError(err)) throw err;
+    console.warn(`[EmailService] Transient SMTP error on ${label} (${err?.code || err?.responseCode}); retrying once...`);
+    await new Promise((r) => setTimeout(r, 800));
+    return await transporter.sendMail(mailOptions);
+  }
 }
 
 export function getEmailServiceStatus() {
@@ -74,7 +153,7 @@ export function getEmailServiceStatus() {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     sender: env.SMTP_FROM.trim() || env.SMTP_USER.trim() || null,
-    notificationEmail: env.ORDER_NOTIFICATION_EMAIL.trim() || 'Helioraelan.pvt.ltd@gmail.com'
+    notificationEmail: env.ORDER_NOTIFICATION_EMAIL.trim() || HELIORA_SELLER.email
   };
 }
 
@@ -87,14 +166,37 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
       reason: 'SMTP_USER / SMTP_PASS are not configured in the server .env file.'
     };
   }
-  const transporter = createTransporter();
+  const transporter = getTransporter();
   try {
-    await transporter.sendMail({
-      from: env.SMTP_FROM.trim() || `"Heliora Orders" <${env.SMTP_USER.trim()}>`,
-      to: status.notificationEmail,
-      subject: 'Heliora Order Email Check — SMTP Connected',
-      text: `This is a test confirmation from Heliora (${new Date().toISOString()}). Order confirmations and PDF invoices will be sent automatically.`
-    });
+    await sendWithRetry(
+      transporter,
+      {
+        from: env.SMTP_FROM.trim() || `"Heliora Orders" <${env.SMTP_USER.trim()}>`,
+        to: status.notificationEmail,
+        subject: 'Heliora Order Email Check — SMTP Connected',
+        text: `This is a test confirmation from ${HELIORA_SELLER.legalName} (${formatIst(new Date().toISOString())}). Order notifications, customer confirmations (5–7 business days delivery), and GST Tax Invoice PDFs will be sent automatically.`,
+        html: `
+          <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px;color:#141413;">
+            <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;">
+              <div style="background:#141413;padding:20px 24px;color:#f3f1ec;">
+                <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;">${escapeHtml(HELIORA_SELLER.legalName)}</div>
+                <h1 style="margin:6px 0 0;font-size:18px;font-weight:600;">SMTP Email Service Connected</h1>
+              </div>
+              <div style="padding:22px 24px;font-size:13px;line-height:1.6;color:#2b2926;">
+                <p style="margin:0 0 12px;">Your automated order email service is active and ready.</p>
+                <ul style="margin:0 0 14px;padding-left:18px;">
+                  <li>Full customer, account, address, item &amp; payment alerts go to <strong>${escapeHtml(status.notificationEmail)}</strong>.</li>
+                  <li>Customer confirmations state <strong>delivery in 5 to 7 business days</strong>.</li>
+                  <li>GST Tax Invoice PDFs (GSTIN: <code>${escapeHtml(HELIORA_SELLER.gstin)}</code>) attach automatically to both emails.</li>
+                </ul>
+                <p style="margin:0;font-size:11px;color:#6e6a63;">Checked at ${escapeHtml(formatIst(new Date().toISOString()))}</p>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      'test-email'
+    );
     console.log(`[EmailService] Test email sent successfully to ${status.notificationEmail}`);
     return { sent: true, to: status.notificationEmail };
   } catch (err: any) {
@@ -104,30 +206,37 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
 }
 
 function buildItemsMarkup(order: OrderConfirmationEmailInput) {
+  let subtotal = 0;
+  let totalQty = 0;
+
   const itemRowsHtml = order.items
     .map((item) => {
       const qty = Math.max(1, Number(item.quantity || 1));
       const unitPrice = Number(item.priceUSD ?? item.unitPrice ?? 0);
-      const lineTotal = unitPrice * qty;
+      const lineTotal = round2(unitPrice * qty);
+      subtotal = round2(subtotal + lineTotal);
+      totalQty += qty;
+
+      const hsn = resolveHsnCode(item);
       const optionsEntries =
         item.selectedOptions && typeof item.selectedOptions === 'object'
           ? Object.entries(item.selectedOptions)
               .filter(([, v]) => String(v ?? '').trim() !== '')
               .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`)
-              .join(' · ')
+              .join(' &middot; ')
           : '';
 
       return `
         <tr>
-          <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;vertical-align:top;">
-            <div style="font-weight:600;color:#141413;">${escapeHtml(item.productName || item.sku || item.productId)}</div>
-            <div style="font-size:12px;color:#6e6a63;">SKU: ${escapeHtml(item.sku || 'N/A')}</div>
-            ${optionsEntries ? `<div style="font-size:12px;color:#8a6f45;">${optionsEntries}</div>` : ''}
-            ${item.engraving ? `<div style="font-size:12px;color:#6e6a63;font-style:italic;">Note: "${escapeHtml(item.engraving)}"</div>` : ''}
+          <td style="padding:12px 10px;border-bottom:1px solid #eceae3;vertical-align:top;">
+            <div style="font-weight:600;color:#141413;font-size:13px;line-height:1.4;">${escapeHtml(item.productName || item.sku || item.productId)}</div>
+            <div style="font-size:11px;color:#6e6a63;margin-top:2px;">SKU: ${escapeHtml(item.sku || 'N/A')}${hsn ? ` &middot; HSN: ${escapeHtml(hsn)}` : ''}</div>
+            ${optionsEntries ? `<div style="font-size:11px;color:#8a6f45;margin-top:2px;">${optionsEntries}</div>` : ''}
+            ${item.engraving ? `<div style="font-size:11px;color:#57534e;font-style:italic;margin-top:2px;">Note: &ldquo;${escapeHtml(item.engraving)}&rdquo;</div>` : ''}
           </td>
-          <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;text-align:center;vertical-align:top;">${qty}</td>
-          <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;text-align:right;vertical-align:top;">${escapeHtml(formatAmount(unitPrice, order.currency))}</td>
-          <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;text-align:right;vertical-align:top;font-weight:600;">${escapeHtml(formatAmount(lineTotal, order.currency))}</td>
+          <td style="padding:12px 8px;border-bottom:1px solid #eceae3;text-align:center;vertical-align:top;font-size:13px;color:#141413;">${qty}</td>
+          <td style="padding:12px 8px;border-bottom:1px solid #eceae3;text-align:right;vertical-align:top;font-size:13px;color:#46433e;white-space:nowrap;">${escapeHtml(formatAmount(unitPrice, order.currency))}</td>
+          <td style="padding:12px 10px;border-bottom:1px solid #eceae3;text-align:right;vertical-align:top;font-weight:600;font-size:13px;color:#141413;white-space:nowrap;">${escapeHtml(formatAmount(lineTotal, order.currency))}</td>
         </tr>
       `;
     })
@@ -137,7 +246,8 @@ function buildItemsMarkup(order: OrderConfirmationEmailInput) {
     .map((item) => {
       const qty = Math.max(1, Number(item.quantity || 1));
       const unitPrice = Number(item.priceUSD ?? item.unitPrice ?? 0);
-      const lineTotal = unitPrice * qty;
+      const lineTotal = round2(unitPrice * qty);
+      const hsn = resolveHsnCode(item);
       const opts =
         item.selectedOptions && typeof item.selectedOptions === 'object'
           ? Object.entries(item.selectedOptions)
@@ -145,11 +255,30 @@ function buildItemsMarkup(order: OrderConfirmationEmailInput) {
               .map(([k, v]) => `${k}: ${v}`)
               .join(', ')
           : '';
-      return `- ${item.productName || item.sku || item.productId} (SKU: ${item.sku || 'N/A'}) x${qty} @ ${formatAmount(unitPrice, order.currency)} = ${formatAmount(lineTotal, order.currency)}${opts ? ` [${opts}]` : ''}${item.engraving ? ` [Note: ${item.engraving}]` : ''}`;
+      return `- ${item.productName || item.sku || item.productId} (SKU: ${item.sku || 'N/A'}${hsn ? `, HSN: ${hsn}` : ''}) x${qty} @ ${formatAmount(unitPrice, order.currency)} = ${formatAmount(lineTotal, order.currency)}${opts ? ` [${opts}]` : ''}${item.engraving ? ` [Note: ${item.engraving}]` : ''}`;
     })
     .join('\n');
 
-  return { itemRowsHtml, itemLinesText };
+  return { itemRowsHtml, itemLinesText, subtotal, totalQty };
+}
+
+function detailRow(label: string, value: string, mono = false, highlightColor?: string): string {
+  const styleVal = [
+    'padding:5px 0',
+    'font-size:13px',
+    'vertical-align:top',
+    mono ? 'font-family:Consolas,Menlo,monospace;font-size:12px' : '',
+    highlightColor ? `font-weight:700;color:${highlightColor}` : 'color:#141413'
+  ]
+    .filter(Boolean)
+    .join(';');
+
+  return `
+    <tr>
+      <td style="padding:5px 10px 5px 0;font-size:12px;color:#6e6a63;width:165px;vertical-align:top;">${escapeHtml(label)}</td>
+      <td style="${styleVal}">${value}</td>
+    </tr>
+  `;
 }
 
 export async function sendOrderConfirmationEmail(
@@ -157,7 +286,7 @@ export async function sendOrderConfirmationEmail(
 ): Promise<OrderEmailResult> {
   const smtpUser = env.SMTP_USER.trim();
   const smtpPass = env.SMTP_PASS.trim();
-  const storeEmail = env.ORDER_NOTIFICATION_EMAIL.trim() || 'Helioraelan.pvt.ltd@gmail.com';
+  const storeEmail = env.ORDER_NOTIFICATION_EMAIL.trim() || HELIORA_SELLER.email;
 
   if (!smtpUser || !smtpPass) {
     console.warn(
@@ -172,30 +301,34 @@ export async function sendOrderConfirmationEmail(
     };
   }
 
-  const transporter = createTransporter();
+  const transporter = getTransporter();
   const addr = order.shippingAddress ?? {};
-  const customerName =
-    addr.fullName ||
-    addr.name ||
-    [order.customer?.firstName, order.customer?.lastName].filter(Boolean).join(' ') ||
-    'Customer';
-  const customerEmail = String(addr.email || order.customer?.email || '').trim();
-  const customerPhone = addr.phone || 'Not provided';
-  const street = addr.street || addr.line1 || '';
-  const city = addr.city || '';
-  const state = addr.state || '';
-  const postalCode = addr.postalCode || addr.postcode || '';
-  const country = addr.country || '';
 
+  // Combine account + shipping details cleanly
+  const accountFullName = [order.customer?.firstName, order.customer?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  const shippingName = String(addr.fullName || addr.name || '').trim();
+  const customerName = shippingName || accountFullName || 'Valued Customer';
+  const accountEmail = String(order.customer?.email || '').trim();
+  const shippingEmail = String(addr.email || '').trim();
+  const customerEmail = shippingEmail || accountEmail;
+  const customerPhone = String(addr.phone || '').trim() || 'Not provided';
+  const street = String(addr.street || addr.line1 || '').trim();
+  const city = String(addr.city || '').trim();
+  const state = String(addr.state || '').trim();
+  const postalCode = String(addr.postalCode || addr.postcode || '').trim();
+  const country = String(addr.country || 'India').trim();
   const fullAddressLine = [street, city, state, postalCode, country].filter(Boolean).join(', ');
-  const formattedTotal = formatAmount(order.totalAmount, order.currency);
-  const placedDate = new Date(order.placedAt).toLocaleString('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Kolkata'
-  });
 
-  // Generate PDF invoice once and attach to both emails
+  const placedDate = formatIst(order.placedAt);
+  const formattedTotal = formatAmount(order.totalAmount, order.currency);
+  const gst = computeGstBreakdown(order.totalAmount, order.currency, state, postalCode);
+  const { itemRowsHtml, itemLinesText, subtotal, totalQty } = buildItemsMarkup(order);
+  const effectiveDiscount = round2(Math.max(0, subtotal - round2(order.totalAmount)));
+
+  // Generate GST Tax Invoice PDF once and attach to both emails
   let invoiceBuffer: Buffer | null = null;
   try {
     invoiceBuffer = await generateOrderInvoicePdf(order);
@@ -217,147 +350,289 @@ export async function sendOrderConfirmationEmail(
       ]
     : [];
 
-  const { itemRowsHtml, itemLinesText } = buildItemsMarkup(order);
   const fromAddress = env.SMTP_FROM.trim() || `"Heliora" <${smtpUser}>`;
 
-  // ── 1. Store Owner Notification Email ──────────────────────
+  // Tax summary rows shared between both emails
+  const taxSummaryHtml = `
+    <table style="width:100%;max-width:300px;margin-left:auto;border-collapse:collapse;font-size:13px;">
+      ${
+        effectiveDiscount > 0.01
+          ? `<tr><td style="padding:4px 0;color:#6e6a63;">Subtotal</td><td style="padding:4px 0;text-align:right;color:#141413;">${escapeHtml(formatAmount(subtotal, order.currency))}</td></tr>
+             <tr><td style="padding:4px 0;color:#6e6a63;">Discount</td><td style="padding:4px 0;text-align:right;color:#146c3b;font-weight:600;">-${escapeHtml(formatAmount(effectiveDiscount, order.currency))}</td></tr>`
+          : ''
+      }
+      ${
+        gst.isInr
+          ? `<tr><td style="padding:4px 0;color:#6e6a63;">Taxable Value</td><td style="padding:4px 0;text-align:right;color:#141413;">${escapeHtml(formatAmount(gst.taxableValue, order.currency))}</td></tr>` +
+            (gst.intraState
+              ? `<tr><td style="padding:4px 0;color:#6e6a63;">CGST (9%)</td><td style="padding:4px 0;text-align:right;color:#141413;">${escapeHtml(formatAmount(gst.cgst, order.currency))}</td></tr>
+                 <tr><td style="padding:4px 0;color:#6e6a63;">SGST (9%)</td><td style="padding:4px 0;text-align:right;color:#141413;">${escapeHtml(formatAmount(gst.sgst, order.currency))}</td></tr>`
+              : `<tr><td style="padding:4px 0;color:#6e6a63;">IGST (${gst.gstRate}%)</td><td style="padding:4px 0;text-align:right;color:#141413;">${escapeHtml(formatAmount(gst.igst, order.currency))}</td></tr>`)
+          : ''
+      }
+      <tr>
+        <td style="padding:4px 0;color:#6e6a63;">Shipping &amp; Packaging</td>
+        <td style="padding:4px 0;text-align:right;color:#146c3b;font-weight:600;">FREE</td>
+      </tr>
+      <tr>
+        <td style="padding:10px 0 0;border-top:2px solid #141413;font-size:15px;font-weight:700;color:#141413;">Total Paid (Incl. Tax)</td>
+        <td style="padding:10px 0 0;border-top:2px solid #141413;text-align:right;font-size:16px;font-weight:700;color:#141413;white-space:nowrap;">${escapeHtml(formattedTotal)}</td>
+      </tr>
+    </table>
+  `;
+
+  // ── 1. Store Owner Notification Email (Every User & Order Detail) ──
   const storeHtml = `
-    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px;color:#141413;">
-      <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;">
-        <div style="background:#141413;padding:24px 28px;color:#f3f1ec;">
-          <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;">Heliora · New Order Received</div>
-          <h1 style="margin:6px 0 0;font-size:22px;font-weight:400;">Order ${escapeHtml(order.orderNumber)}</h1>
-          <div style="font-size:12px;color:#c9c5bc;margin-top:4px;">Placed on ${escapeHtml(placedDate)} IST</div>
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px 16px;color:#141413;">
+      <div style="max-width:660px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;border-radius:4px;overflow:hidden;">
+        <!-- Header -->
+        <div style="background:#141413;padding:26px 28px;color:#f3f1ec;">
+          <table style="width:100%;border-collapse:collapse;">
+            <tr>
+              <td style="vertical-align:top;">
+                <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;font-weight:700;">${escapeHtml(HELIORA_SELLER.legalName)} &middot; New Paid Order</div>
+                <h1 style="margin:6px 0 4px;font-size:22px;font-weight:600;color:#ffffff;">Order ${escapeHtml(order.orderNumber)}</h1>
+                <div style="font-size:12px;color:#c9c5bc;">Placed on ${escapeHtml(placedDate)} &middot; ${totalQty} item${totalQty === 1 ? '' : 's'}</div>
+              </td>
+              <td style="vertical-align:top;text-align:right;">
+                <span style="display:inline-block;background:#c5a880;color:#141413;font-weight:700;font-size:15px;padding:8px 14px;border-radius:4px;white-space:nowrap;">${escapeHtml(formattedTotal)}</span>
+                <div style="font-size:11px;color:#7ee2a8;margin-top:6px;font-weight:600;">${escapeHtml(order.paymentStatus)}</div>
+              </td>
+            </tr>
+          </table>
         </div>
 
-        <div style="padding:24px 28px;">
-          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:0 0 10px;">Customer &amp; Delivery Address</h2>
-          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
-            <tr><td style="padding:3px 0;color:#6e6a63;width:140px;">Customer Name</td><td style="padding:3px 0;font-weight:600;">${escapeHtml(customerName)}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Email</td><td style="padding:3px 0;">${escapeHtml(customerEmail || 'Not provided')}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Phone</td><td style="padding:3px 0;">${escapeHtml(customerPhone)}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Delivery Address</td><td style="padding:3px 0;">${escapeHtml(fullAddressLine || 'Not provided')}</td></tr>
-          </table>
+        <div style="padding:26px 28px;">
+          <!-- Registered Customer Account -->
+          <div style="margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid #eceae3;">
+            <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 10px;">Registered Customer Account</h2>
+            <table style="width:100%;border-collapse:collapse;">
+              ${detailRow('Account Name', escapeHtml(accountFullName || customerName))}
+              ${detailRow('Account Email', accountEmail ? `<a href="mailto:${escapeHtml(accountEmail)}" style="color:#141413;">${escapeHtml(accountEmail)}</a>` : 'Not provided')}
+              ${detailRow('User ID', escapeHtml(order.customer?.id || 'N/A'), true)}
+              ${order.customer?.authorHandle ? detailRow('Username / Handle', escapeHtml(order.customer.authorHandle), true) : ''}
+              ${detailRow('Membership Tier', escapeHtml(order.customer?.membershipTier || 'Private Client'))}
+              ${order.customer?.createdAt ? detailRow('Member Since', escapeHtml(formatIst(order.customer.createdAt))) : ''}
+            </table>
+          </div>
 
-          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:0 0 10px;">Payment Details</h2>
-          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
-            <tr><td style="padding:3px 0;color:#6e6a63;width:140px;">Order Status</td><td style="padding:3px 0;">${escapeHtml(order.orderStatus)}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Payment Status</td><td style="padding:3px 0;font-weight:600;color:#2d8a5a;">${escapeHtml(order.paymentStatus)}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Payment Method</td><td style="padding:3px 0;">${escapeHtml(order.paymentMethod || 'RAZORPAY')}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Razorpay Order ID</td><td style="padding:3px 0;font-family:monospace;">${escapeHtml(order.razorpayOrderId || 'N/A')}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Razorpay Payment ID</td><td style="padding:3px 0;font-family:monospace;">${escapeHtml(order.razorpayPaymentId || 'N/A')}</td></tr>
-            <tr><td style="padding:3px 0;color:#6e6a63;">Total Paid</td><td style="padding:3px 0;font-weight:700;font-size:15px;">${escapeHtml(formattedTotal)}</td></tr>
-          </table>
+          <!-- Shipping & Delivery Address -->
+          <div style="margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid #eceae3;">
+            <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 10px;">Shipping &amp; Delivery Details</h2>
+            <table style="width:100%;border-collapse:collapse;">
+              ${detailRow('Recipient Name', `<strong>${escapeHtml(shippingName || customerName)}</strong>`)}
+              ${detailRow('Contact Phone', customerPhone !== 'Not provided' ? `<a href="tel:${escapeHtml(customerPhone)}" style="color:#141413;font-weight:600;">${escapeHtml(customerPhone)}</a>` : 'Not provided')}
+              ${detailRow('Delivery Email', customerEmail ? `<a href="mailto:${escapeHtml(customerEmail)}" style="color:#141413;">${escapeHtml(customerEmail)}</a>` : 'Not provided')}
+              ${detailRow('Street Address', escapeHtml(street || 'Not provided'))}
+              ${detailRow('City / State / PIN', escapeHtml([city, state, postalCode].filter(Boolean).join(', ') || 'Not provided'))}
+              ${detailRow('Country', escapeHtml(country))}
+              ${detailRow('Place of Supply', escapeHtml(gst.placeOfSupply))}
+            </table>
+          </div>
 
-          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:0 0 10px;">Order Items</h2>
-          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+          <!-- Order & Payment Metadata -->
+          <div style="margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid #eceae3;">
+            <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 10px;">Order, Payment &amp; Tax Details</h2>
+            <table style="width:100%;border-collapse:collapse;">
+              ${detailRow('Order ID', escapeHtml(order.orderId || order.orderNumber), true)}
+              ${detailRow('Order Status', escapeHtml(order.orderStatus))}
+              ${order.currentStage ? detailRow('Fulfillment Stage', escapeHtml(order.currentStage.toUpperCase())) : ''}
+              ${order.trackingNumber ? detailRow('Tracking Number', escapeHtml(order.trackingNumber), true) : ''}
+              ${detailRow('Payment Status', escapeHtml(order.paymentStatus), false, '#146c3b')}
+              ${detailRow('Payment Method', escapeHtml(order.paymentMethod || 'RAZORPAY'))}
+              ${detailRow('Razorpay Payment ID', escapeHtml(order.razorpayPaymentId || 'N/A'), true)}
+              ${detailRow('Razorpay Order ID', escapeHtml(order.razorpayOrderId || 'N/A'), true)}
+              ${detailRow('GST Tax Type', escapeHtml(gst.taxTypeLabel))}
+              ${detailRow('Promised Delivery', '5 to 7 business days')}
+            </table>
+          </div>
+
+          <!-- Order Items -->
+          <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 10px;">Ordered Items (${totalQty})</h2>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
             <thead>
               <tr style="background:#faf9f6;text-align:left;">
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;">Item</th>
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:center;">Qty</th>
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:right;">Price</th>
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:right;">Total</th>
+                <th style="padding:9px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;">Item</th>
+                <th style="padding:9px 8px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;text-align:center;">Qty</th>
+                <th style="padding:9px 8px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;text-align:right;">Unit Price</th>
+                <th style="padding:9px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;text-align:right;">Total</th>
               </tr>
             </thead>
             <tbody>${itemRowsHtml}</tbody>
           </table>
 
-          <div style="text-align:right;font-size:16px;font-weight:700;padding-top:8px;">
-            Grand Total: ${escapeHtml(formattedTotal)}
-          </div>
+          ${taxSummaryHtml}
 
           ${
             order.orderNotes
-              ? `<div style="margin-top:18px;padding:12px;background:#faf9f6;border-left:3px solid #c5a880;font-size:13px;"><strong>Order Notes:</strong> ${escapeHtml(order.orderNotes)}</div>`
+              ? `<div style="margin-top:20px;padding:12px 14px;background:#faf9f6;border-left:3px solid #c5a880;font-size:13px;color:#2b2926;"><strong>Customer Order Notes:</strong> ${escapeHtml(order.orderNotes)}</div>`
               : ''
           }
+
+          <div style="margin-top:22px;padding:12px 14px;background:#f0fbf4;border:1px solid #bce5cc;border-radius:4px;font-size:12px;color:#146c3b;">
+            ${
+              invoiceBuffer
+                ? `&#10003; GST Tax Invoice attached: <strong>${escapeHtml(invoiceFilename)}</strong>`
+                : 'Note: PDF invoice could not be generated for this dispatch.'
+            }
+          </div>
+
+          <div style="text-align:center;margin-top:24px;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/admin" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:12px 26px;font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;border-radius:4px;">
+              Open Admin Dashboard
+            </a>
+          </div>
         </div>
       </div>
     </div>
   `;
 
   const storeText = [
-    `HELIORA NEW ORDER — ${order.orderNumber}`,
-    `Placed on: ${placedDate} IST`,
+    `${HELIORA_SELLER.legalName} — NEW PAID ORDER`,
+    `Order: ${order.orderNumber} | Placed: ${placedDate}`,
+    `Total Paid: ${formattedTotal} (${order.paymentStatus})`,
     '',
-    'CUSTOMER & DELIVERY ADDRESS',
-    `Name: ${customerName}`,
-    `Email: ${customerEmail || 'Not provided'}`,
+    'REGISTERED CUSTOMER ACCOUNT',
+    `Account Name: ${accountFullName || customerName}`,
+    `Account Email: ${accountEmail || 'Not provided'}`,
+    `User ID: ${order.customer?.id || 'N/A'}`,
+    ...(order.customer?.authorHandle ? [`Handle: ${order.customer.authorHandle}`] : []),
+    `Membership Tier: ${order.customer?.membershipTier || 'Private Client'}`,
+    ...(order.customer?.createdAt ? [`Member Since: ${formatIst(order.customer.createdAt)}`] : []),
+    '',
+    'SHIPPING & DELIVERY ADDRESS',
+    `Recipient: ${shippingName || customerName}`,
     `Phone: ${customerPhone}`,
+    `Delivery Email: ${customerEmail || 'Not provided'}`,
     `Address: ${fullAddressLine || 'Not provided'}`,
+    `Place of Supply: ${gst.placeOfSupply}`,
     '',
-    'PAYMENT DETAILS',
+    'ORDER, PAYMENT & TAX DETAILS',
+    `Order ID: ${order.orderId || order.orderNumber}`,
     `Order Status: ${order.orderStatus}`,
+    ...(order.currentStage ? [`Fulfillment Stage: ${order.currentStage.toUpperCase()}`] : []),
     `Payment Status: ${order.paymentStatus}`,
-    `Method: ${order.paymentMethod || 'RAZORPAY'}`,
-    `Razorpay Order ID: ${order.razorpayOrderId || 'N/A'}`,
+    `Payment Method: ${order.paymentMethod || 'RAZORPAY'}`,
     `Razorpay Payment ID: ${order.razorpayPaymentId || 'N/A'}`,
-    `Total Paid: ${formattedTotal}`,
+    `Razorpay Order ID: ${order.razorpayOrderId || 'N/A'}`,
+    `Tax Type: ${gst.taxTypeLabel}`,
+    ...(gst.isInr
+      ? [
+          `Taxable Value: ${formatAmount(gst.taxableValue, order.currency)}`,
+          gst.intraState
+            ? `CGST (9%): ${formatAmount(gst.cgst, order.currency)} | SGST (9%): ${formatAmount(gst.sgst, order.currency)}`
+            : `IGST (${gst.gstRate}%): ${formatAmount(gst.igst, order.currency)}`
+        ]
+      : []),
     '',
-    'ORDER ITEMS',
+    `ORDER ITEMS (${totalQty})`,
     itemLinesText,
-    ...(order.orderNotes ? ['', `ORDER NOTES: ${order.orderNotes}`] : []),
+    ...(order.orderNotes ? ['', `CUSTOMER ORDER NOTES: ${order.orderNotes}`] : []),
     '',
-    invoiceBuffer ? `Invoice attached: ${invoiceFilename}` : ''
-  ].join('\n');
+    invoiceBuffer ? `Invoice attached: ${invoiceFilename}` : '',
+    `Manage order: https://${HELIORA_SELLER.website}/admin`
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
 
   // ── 2. Customer Order Confirmation Email (5–7 Days + Invoice) ──
   const customerHtml = `
-    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px;color:#141413;">
-      <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;">
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px 16px;color:#141413;">
+      <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;border-radius:4px;overflow:hidden;">
+        <!-- Header -->
         <div style="background:#141413;padding:28px;color:#f3f1ec;">
-          <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;">Heliora · Order Confirmed</div>
-          <h1 style="margin:6px 0 0;font-size:24px;font-weight:400;">Thank you for your order, ${escapeHtml(customerName)}!</h1>
-          <div style="font-size:13px;color:#c9c5bc;margin-top:6px;">Order ${escapeHtml(order.orderNumber)} · ${escapeHtml(placedDate)} IST</div>
+          <div style="font-size:10px;letter-spacing:2.4px;text-transform:uppercase;color:#c5a880;font-weight:700;">${escapeHtml(HELIORA_SELLER.brandName)} &middot; Order Confirmed</div>
+          <h1 style="margin:8px 0 6px;font-size:24px;font-weight:400;color:#ffffff;">Thank you for your order, ${escapeHtml(customerName)}!</h1>
+          <div style="font-size:12px;color:#c9c5bc;">Order <strong style="color:#f3f1ec;">${escapeHtml(order.orderNumber)}</strong> &middot; Placed on ${escapeHtml(placedDate)}</div>
         </div>
 
         <div style="padding:26px 28px;">
-          <div style="background:#f0fbf4;border:1px solid #bce5cc;border-radius:8px;padding:16px 18px;margin-bottom:22px;">
-            <div style="font-size:14px;font-weight:700;color:#146c3b;margin-bottom:4px;">
-              Estimated Delivery: 5 to 7 Business Days
+          <!-- 5-7 Day Delivery Callout -->
+          <div style="background:#f0fbf4;border:1px solid #bce5cc;border-radius:6px;padding:18px 20px;margin-bottom:22px;">
+            <div style="font-size:14px;font-weight:700;color:#146c3b;margin-bottom:5px;">
+              &#10003; Confirmed &mdash; Estimated Delivery in 5 to 7 Business Days
             </div>
-            <div style="font-size:13px;color:#2c5e41;line-height:1.5;">
-              Your order is confirmed and our team is preparing it with care. Your order will be delivered to your doorstep within <strong>5 to 7 business days</strong>. Your PDF invoice is attached to this email.
+            <div style="font-size:13px;color:#2c5e41;line-height:1.55;">
+              We&rsquo;ve received your payment and started preparing your handmade order with care. Your order will be delivered to your doorstep within <strong>5 to 7 business days</strong>.
             </div>
           </div>
 
-          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:0 0 10px;">Your Order Summary</h2>
-          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+          <!-- Compact Progress Steps -->
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px;text-align:center;">
+            <tr>
+              <td style="width:25%;padding:8px 4px;border-top:3px solid #146c3b;">
+                <div style="font-size:10px;font-weight:700;color:#146c3b;text-transform:uppercase;letter-spacing:0.6px;">1. Confirmed</div>
+              </td>
+              <td style="width:25%;padding:8px 4px;border-top:3px solid #c5a880;">
+                <div style="font-size:10px;font-weight:600;color:#8a6f45;text-transform:uppercase;letter-spacing:0.6px;">2. Packed</div>
+              </td>
+              <td style="width:25%;padding:8px 4px;border-top:3px solid #e6e4dd;">
+                <div style="font-size:10px;font-weight:600;color:#9b968d;text-transform:uppercase;letter-spacing:0.6px;">3. Shipped</div>
+              </td>
+              <td style="width:25%;padding:8px 4px;border-top:3px solid #e6e4dd;">
+                <div style="font-size:10px;font-weight:600;color:#9b968d;text-transform:uppercase;letter-spacing:0.6px;">4. 5&ndash;7 Days</div>
+              </td>
+            </tr>
+          </table>
+
+          <!-- Order Summary -->
+          <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 10px;">Your Order Summary</h2>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
             <thead>
               <tr style="background:#faf9f6;text-align:left;">
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;">Item</th>
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:center;">Qty</th>
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:right;">Price</th>
-                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:right;">Total</th>
+                <th style="padding:9px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;">Item</th>
+                <th style="padding:9px 8px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;text-align:center;">Qty</th>
+                <th style="padding:9px 8px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;text-align:right;">Price</th>
+                <th style="padding:9px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#46433e;text-align:right;">Total</th>
               </tr>
             </thead>
             <tbody>${itemRowsHtml}</tbody>
           </table>
 
-          <div style="text-align:right;font-size:16px;font-weight:700;padding-bottom:18px;border-bottom:1px solid #e6e4dd;">
-            Total Paid: ${escapeHtml(formattedTotal)}
-          </div>
+          ${taxSummaryHtml}
 
-          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:18px 0 8px;">Delivery Address</h2>
-          <p style="font-size:13px;line-height:1.6;margin:0 0 16px;color:#2b2926;">
-            <strong>${escapeHtml(customerName)}</strong><br/>
-            ${escapeHtml(fullAddressLine || 'Not provided')}<br/>
-            Phone: ${escapeHtml(customerPhone)}
-          </p>
+          <!-- Delivery & Payment Two-Column Box -->
+          <table style="width:100%;border-collapse:collapse;margin-top:24px;background:#faf9f6;border:1px solid #eceae3;">
+            <tr>
+              <td style="width:55%;padding:16px;vertical-align:top;border-right:1px solid #eceae3;">
+                <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;font-weight:700;margin-bottom:6px;">Delivery Address</div>
+                <div style="font-size:13px;line-height:1.55;color:#2b2926;">
+                  <strong>${escapeHtml(customerName)}</strong><br/>
+                  ${escapeHtml(fullAddressLine || 'Not provided')}<br/>
+                  Phone: ${escapeHtml(customerPhone)}
+                </div>
+              </td>
+              <td style="width:45%;padding:16px;vertical-align:top;">
+                <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;font-weight:700;margin-bottom:6px;">Payment &amp; Invoice</div>
+                <div style="font-size:12px;line-height:1.6;color:#2b2926;">
+                  Status: <strong style="color:#146c3b;">${escapeHtml(order.paymentStatus)}</strong><br/>
+                  Method: ${escapeHtml(order.paymentMethod || 'RAZORPAY')}<br/>
+                  Ref: <span style="font-family:Consolas,Menlo,monospace;font-size:11px;">${escapeHtml(order.razorpayPaymentId || 'Confirmed')}</span>
+                </div>
+              </td>
+            </tr>
+          </table>
 
-          <p style="font-size:12px;color:#6e6a63;margin:0 0 18px;">
-            Payment Ref: <span style="font-family:monospace;color:#141413;">${escapeHtml(order.razorpayPaymentId || 'Confirmed')}</span>
-          </p>
+          ${
+            invoiceBuffer
+              ? `<div style="margin-top:16px;padding:12px 14px;background:#ffffff;border:1px dashed #c5a880;border-radius:4px;font-size:12px;color:#46433e;text-align:center;">
+                  &#128196; Your GST Tax Invoice (<strong>${escapeHtml(invoiceFilename)}</strong>) is attached to this email.
+                </div>`
+              : ''
+          }
 
-          <div style="text-align:center;margin:22px 0;">
-            <a href="https://helioraelan.in/account?tab=orders" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:12px 24px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;border-radius:6px;">
-              View My Order
+          <div style="text-align:center;margin:24px 0 20px;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/account?tab=orders" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:12px 28px;font-size:12px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;border-radius:4px;">
+              Track My Order
             </a>
           </div>
 
-          <p style="font-size:12px;color:#6e6a63;line-height:1.6;border-top:1px solid #e6e4dd;padding-top:14px;margin:0;">
-            Need help with your order? Just reply to this email or write to us at <a href="mailto:${escapeHtml(storeEmail)}" style="color:#8a6f45;">${escapeHtml(storeEmail)}</a>.
-          </p>
+          <!-- Footer -->
+          <div style="border-top:1px solid #e6e4dd;padding-top:16px;font-size:11px;color:#6e6a63;line-height:1.6;text-align:center;">
+            Need help? Reply to this email or write to <a href="mailto:${escapeHtml(storeEmail)}" style="color:#8a6f45;font-weight:600;">${escapeHtml(storeEmail)}</a><br/>
+            <strong>${escapeHtml(HELIORA_SELLER.legalName)}</strong> &middot; ${escapeHtml(HELIORA_SELLER.addressLine1)}, ${escapeHtml(HELIORA_SELLER.addressLine2)}<br/>
+            GSTIN: ${escapeHtml(HELIORA_SELLER.gstin)} &middot; PAN: ${escapeHtml(HELIORA_SELLER.pan)}
+          </div>
         </div>
       </div>
     </div>
@@ -366,76 +641,123 @@ export async function sendOrderConfirmationEmail(
   const customerText = [
     `Hi ${customerName},`,
     '',
-    `Thank you for your order with Heliora! Your order ${order.orderNumber} is confirmed.`,
+    `Thank you for shopping with ${HELIORA_SELLER.legalName}!`,
+    `Your order ${order.orderNumber} (${placedDate}) is confirmed.`,
     '',
-    'ESTIMATED DELIVERY: Your order shall be delivered within 5 to 7 business days.',
-    invoiceBuffer ? `Your invoice (${invoiceFilename}) is attached to this email.` : '',
+    'ESTIMATED DELIVERY: Your order shall be delivered within the next 5 to 7 business days.',
+    invoiceBuffer ? `Your GST Tax Invoice (${invoiceFilename}) is attached to this email.` : '',
     '',
     'ORDER SUMMARY',
     itemLinesText,
-    `Total Paid: ${formattedTotal}`,
+    ...(gst.isInr
+      ? [
+          `Taxable Value: ${formatAmount(gst.taxableValue, order.currency)}`,
+          gst.intraState
+            ? `CGST (9%): ${formatAmount(gst.cgst, order.currency)} | SGST (9%): ${formatAmount(gst.sgst, order.currency)}`
+            : `IGST (${gst.gstRate}%): ${formatAmount(gst.igst, order.currency)}`
+        ]
+      : []),
+    'Shipping & Packaging: FREE',
+    `Total Paid (Incl. Tax): ${formattedTotal}`,
     '',
     'DELIVERY ADDRESS',
-    `${customerName}`,
-    `${fullAddressLine || 'Not provided'}`,
+    customerName,
+    fullAddressLine || 'Not provided',
     `Phone: ${customerPhone}`,
     '',
     `Payment Reference: ${order.razorpayPaymentId || 'Confirmed'}`,
-    'Track your order: https://helioraelan.in/account?tab=orders',
+    `Track your order: https://${HELIORA_SELLER.website}/account?tab=orders`,
     '',
-    `Questions? Reply to ${storeEmail}`,
-    '— Team Heliora'
+    `Need help? Reply to ${storeEmail}`,
+    `${HELIORA_SELLER.legalName} | GSTIN: ${HELIORA_SELLER.gstin}`
   ]
     .filter((line) => line !== undefined)
     .join('\n');
 
-  let storeEmailSent = false;
-  let customerEmailSent = false;
-  const errors: string[] = [];
+  // ── 3. Send both emails in parallel using pooled transporter ──
+  const shouldSendCustomer =
+    Boolean(customerEmail) &&
+    isValidEmail(customerEmail) &&
+    customerEmail.toLowerCase() !== storeEmail.toLowerCase();
 
-  try {
-    const storeInfo = await transporter.sendMail({
+  const storePromise = sendWithRetry(
+    transporter,
+    {
       from: fromAddress,
       to: storeEmail,
-      replyTo: customerEmail || undefined,
+      replyTo: isValidEmail(customerEmail) ? customerEmail : undefined,
       subject: `New Order Confirmed: ${order.orderNumber} (${formattedTotal}) — ${customerName}`,
       text: storeText,
       html: storeHtml,
       attachments
-    });
+    },
+    `store:${order.orderNumber}`
+  );
+
+  const customerPromise = shouldSendCustomer
+    ? sendWithRetry(
+        transporter,
+        {
+          from: fromAddress,
+          to: customerEmail,
+          replyTo: storeEmail,
+          subject: `Order Confirmed: ${order.orderNumber} — Delivery in 5 to 7 Days | Heliora`,
+          text: customerText,
+          html: customerHtml,
+          attachments
+        },
+        `customer:${order.orderNumber}`
+      )
+    : null;
+
+  let storeEmailSent = false;
+  let customerEmailSent = false;
+  let storeMessageId: string | undefined;
+  let customerMessageId: string | undefined;
+  const errors: string[] = [];
+
+  let storeOutcome: PromiseSettledResult<any>;
+  let custOutcome: PromiseSettledResult<any> | null = null;
+
+  if (customerPromise) {
+    const [sOut, cOut] = await Promise.allSettled([storePromise, customerPromise]);
+    storeOutcome = sOut;
+    custOutcome = cOut;
+  } else {
+    const [sOut] = await Promise.allSettled([storePromise]);
+    storeOutcome = sOut;
+  }
+
+  if (storeOutcome.status === 'fulfilled') {
     storeEmailSent = true;
+    storeMessageId = storeOutcome.value?.messageId;
     console.log(
-      `[EmailService] Store notification sent for ${order.orderNumber} to ${storeEmail} (messageId: ${storeInfo.messageId})`
+      `[EmailService] Store notification sent for ${order.orderNumber} to ${storeEmail} (messageId: ${storeMessageId})`
     );
-  } catch (err: any) {
-    const msg = err?.message || 'Store email send failed';
+  } else {
+    const msg = storeOutcome.reason?.message || 'Store email send failed';
     errors.push(`Store email: ${msg}`);
     console.error(`[EmailService] Failed to send store email for ${order.orderNumber}:`, msg);
   }
 
-  // Send customer confirmation email with PDF invoice (avoid duplicate if same as store email)
-  if (customerEmail && customerEmail.toLowerCase() !== storeEmail.toLowerCase()) {
-    try {
-      const custInfo = await transporter.sendMail({
-        from: fromAddress,
-        to: customerEmail,
-        replyTo: storeEmail,
-        subject: `Your Heliora Order ${order.orderNumber} is Confirmed (Delivery in 5–7 Days)`,
-        text: customerText,
-        html: customerHtml,
-        attachments
-      });
+  if (custOutcome) {
+    if (custOutcome.status === 'fulfilled') {
       customerEmailSent = true;
+      customerMessageId = custOutcome.value?.messageId;
       console.log(
-        `[EmailService] Customer confirmation + invoice sent for ${order.orderNumber} to ${customerEmail} (messageId: ${custInfo.messageId})`
+        `[EmailService] Customer confirmation + invoice sent for ${order.orderNumber} to ${customerEmail} (messageId: ${customerMessageId})`
       );
-    } catch (err: any) {
-      const msg = err?.message || 'Customer email send failed';
+    } else {
+      const msg = custOutcome.reason?.message || 'Customer email send failed';
       errors.push(`Customer email: ${msg}`);
       console.error(`[EmailService] Failed to send customer email for ${order.orderNumber}:`, msg);
     }
   } else if (customerEmail && customerEmail.toLowerCase() === storeEmail.toLowerCase()) {
     customerEmailSent = storeEmailSent;
+    customerMessageId = storeMessageId;
+  } else if (customerEmail && !isValidEmail(customerEmail)) {
+    errors.push(`Invalid customer email skipped: ${customerEmail}`);
+    console.warn(`[EmailService] Skipped invalid customer email for ${order.orderNumber}: ${customerEmail}`);
   }
 
   return {
@@ -443,6 +765,8 @@ export async function sendOrderConfirmationEmail(
     storeEmailSent,
     customerEmailSent,
     invoiceAttached: Boolean(invoiceBuffer),
+    ...(storeMessageId ? { storeMessageId } : {}),
+    ...(customerMessageId ? { customerMessageId } : {}),
     ...(errors.length > 0 ? { reason: errors.join(' | ') } : {})
   };
 }

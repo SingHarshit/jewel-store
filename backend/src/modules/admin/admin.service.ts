@@ -668,21 +668,29 @@ export const adminService = {
     if (!order) throw new ApiError(404, 'Order not found');
 
     return sendOrderConfirmationEmail({
+      orderId: order.id,
       orderNumber: order.orderNumber,
       placedAt: order.createdAt.toISOString(),
       currency: order.currency,
       totalAmount: Number(order.totalAmount),
       orderStatus: order.orderStatus,
+      currentStage: order.currentStage,
       paymentStatus: order.paymentStatus,
       paymentMethod: order.paymentMethod,
       razorpayOrderId: order.razorpayOrderId,
       razorpayPaymentId: order.razorpayPaymentId,
+      trackingNumber: order.trackingNumber,
       orderNotes: order.orderNotes,
       customer: order.user
         ? {
+            id: order.user.id,
             email: order.user.email,
             firstName: order.user.firstName,
-            lastName: order.user.lastName
+            lastName: order.user.lastName,
+            authorHandle: order.user.authorHandle,
+            membershipTier: order.user.membershipTier,
+            role: order.user.role,
+            createdAt: order.user.createdAt.toISOString()
           }
         : null,
       shippingAddress: (order.shippingAddress as Record<string, any>) ?? {},

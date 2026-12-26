@@ -232,21 +232,29 @@ export const paymentService = {
     let emailNotification: { sent: boolean; reason?: string } = { sent: false };
     try {
       emailNotification = await sendOrderConfirmationEmail({
+        orderId: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,
         placedAt: updatedOrder.createdAt.toISOString(),
         currency: updatedOrder.currency,
         totalAmount: Number(updatedOrder.totalAmount),
         orderStatus: updatedOrder.orderStatus,
+        currentStage: updatedOrder.currentStage,
         paymentStatus: updatedOrder.paymentStatus,
         paymentMethod: updatedOrder.paymentMethod,
         razorpayOrderId: updatedOrder.razorpayOrderId,
         razorpayPaymentId: updatedOrder.razorpayPaymentId,
+        trackingNumber: updatedOrder.trackingNumber,
         orderNotes: updatedOrder.orderNotes,
         customer: order.user
           ? {
+              id: order.user.id,
               email: order.user.email,
               firstName: order.user.firstName,
-              lastName: order.user.lastName
+              lastName: order.user.lastName,
+              authorHandle: order.user.authorHandle,
+              membershipTier: order.user.membershipTier,
+              role: order.user.role,
+              createdAt: order.user.createdAt.toISOString()
             }
           : null,
         shippingAddress: (updatedOrder.shippingAddress as Record<string, any>) ?? {},

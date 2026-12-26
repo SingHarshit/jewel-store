@@ -34,7 +34,7 @@ export interface InvoicePdfInput {
   items: any[];
 }
 
-function round2(value: number): number {
+export function round2(value: number): number {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 }
 
@@ -47,7 +47,7 @@ function formatPdfMoney(amount: number, currency: string): string {
   return code === 'INR' ? `Rs. ${formatted}` : `${code} ${formatted}`;
 }
 
-function isIntraStateSupply(state?: string | null, postalCode?: string | null): boolean {
+export function isIntraStateSupply(state?: string | null, postalCode?: string | null): boolean {
   const normalizedState = String(state || '').trim().toLowerCase();
   if (normalizedState) {
     return normalizedState === 'rajasthan' || normalizedState === 'rj' || normalizedState === 'in-rj';
@@ -56,7 +56,7 @@ function isIntraStateSupply(state?: string | null, postalCode?: string | null): 
   return /^(30|31|32|33|34)\d{4}$/.test(pin);
 }
 
-function resolveHsnCode(item: any): string | null {
+export function resolveHsnCode(item: any): string | null {
   const explicit = String(item?.hsnCode || item?.hsn || '').trim();
   if (explicit) return explicit;
   const label = `${item?.productName || ''} ${item?.sku || ''}`.toLowerCase();
@@ -65,6 +65,31 @@ function resolveHsnCode(item: any): string | null {
     return '9503';
   }
   return null;
+}
+
+export function computeGstBreakdown(totalAmount: number, currency: string, state?: string | null, postalCode?: string | null) {
+  const isInr = (currency || 'INR').toUpperCase() === 'INR';
+  const gstRate = isInr ? HELIORA_SELLER.gstRatePercent : 0;
+  const intraState = isInr && isIntraStateSupply(state, postalCode);
+  const gross = round2(totalAmount);
+  const taxableValue = isInr ? round2(gross / (1 + gstRate / 100)) : gross;
+  const taxTotal = isInr ? round2(gross - taxableValue) : 0;
+  const cgst = intraState ? round2(taxTotal / 2) : 0;
+  const sgst = intraState ? round2(taxTotal - cgst) : 0;
+  const igst = !intraState && isInr ? taxTotal : 0;
+  return {
+    isInr,
+    gstRate,
+    intraState,
+    placeOfSupply: state || (intraState ? 'Rajasthan' : 'India'),
+    taxTypeLabel: isInr ? (intraState ? 'CGST 9% + SGST 9%' : `IGST ${gstRate}%`) : 'N/A',
+    gross,
+    taxableValue,
+    taxTotal,
+    cgst,
+    sgst,
+    igst
+  };
 }
 
 function drawLabeledRow(
