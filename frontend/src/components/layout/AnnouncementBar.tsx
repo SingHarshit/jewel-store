@@ -26,15 +26,15 @@ export default function AnnouncementBar() {
       }}
       className="relative z-50"
     >
-      <div className="max-w-screen-xl mx-auto px-4 flex items-center justify-between h-9">
+      <div className="max-w-screen-xl mx-auto px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 h-9">
         {/* Left links */}
-        <div className="hidden md:flex items-center gap-6 text-[0.65rem] tracking-widest uppercase opacity-70">
+        <div className="hidden md:flex items-center gap-6 text-[0.65rem] tracking-widest uppercase opacity-70 flex-shrink-0">
           <Link to="/collections/all" className="hover:opacity-100 transition-opacity">Shop All</Link>
           <Link to="/account?tab=orders" className="hover:opacity-100 transition-opacity">Orders</Link>
         </div>
 
-        {/* Centre announcement — driven by admin CMS */}
-        <div className="absolute left-1/2 -translate-x-1/2 text-center text-[0.65rem] tracking-[0.15em] uppercase whitespace-nowrap max-w-[60vw] truncate">
+        {/* Centre announcement — responsive flex, never overlaps controls on mobile */}
+        <div className="flex-1 min-w-0 text-left md:text-center text-[0.58rem] sm:text-[0.65rem] tracking-[0.08em] sm:tracking-[0.14em] uppercase truncate">
           <Link to="/collections/all" className="hover:opacity-80 transition-opacity">
             {cmsSettings.announcementBarText.split('+').length > 1 ? (
               <>
@@ -50,7 +50,7 @@ export default function AnnouncementBar() {
         </div>
 
         {/* Right: currency switcher + close */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
           {/* Currency switcher */}
           <div className="relative">
             <button

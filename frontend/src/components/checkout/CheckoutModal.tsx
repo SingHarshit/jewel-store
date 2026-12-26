@@ -269,11 +269,11 @@ export default function CheckoutModal() {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 15 }}
           transition={{ duration: 0.28, ease: [0.25, 0.1, 0.25, 1] }}
-          className="relative w-full max-w-4xl bg-[#FAF9F5] border border-[#E5E1D8] shadow-2xl z-10 my-auto max-h-[92vh] flex flex-col"
+          className="relative w-full max-w-4xl bg-[#FAF9F5] border border-[#E5E1D8] shadow-2xl z-10 my-auto max-h-[94dvh] flex flex-col rounded-sm overflow-hidden"
           style={{ fontFamily: 'var(--font-sans)' }}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E1D8] bg-[#141413] text-[#F3F1EC]">
+          <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E1D8] bg-[#141413] text-[#F3F1EC]">
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[0.6rem] tracking-[0.2em] font-mono text-[#C5A880] uppercase">
@@ -296,7 +296,7 @@ export default function CheckoutModal() {
           </div>
 
           {/* Modal Body */}
-          <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-8">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 sm:space-y-8">
             {successOrder ? (
               // ── ORDER SUCCESS SCREEN ──
               <div className="text-center py-6 sm:py-10 max-w-lg mx-auto space-y-6 animate-fade-in">

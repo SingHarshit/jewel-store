@@ -142,24 +142,24 @@ export default function Navbar() {
       className="sticky top-0 z-40 border-b"
       style={{ backgroundColor: 'var(--color-alabaster)', borderColor: 'var(--color-hairline)' }}
     >
-      <div className="max-w-screen-xl mx-auto px-4 md:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-3">
+      <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-8">
+        <div className="flex items-center justify-between gap-2 h-14 sm:h-16">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {/* Mobile menu toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-1.5 -ml-1.5 transition-opacity hover:opacity-60"
+              className="lg:hidden p-1.5 -ml-1 transition-opacity hover:opacity-60 flex-shrink-0"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X size={20} style={{ color: 'var(--color-espresso)' }} /> : <Menu size={20} style={{ color: 'var(--color-espresso)' }} />}
             </button>
 
             {/* Logo */}
-            <Link to="/" className="flex flex-col leading-none" style={{ fontFamily: 'var(--font-serif)' }}>
-              <span className="text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>
+            <Link to="/" className="flex flex-col leading-none min-w-0" style={{ fontFamily: 'var(--font-serif)' }}>
+              <span className="text-xl sm:text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>
                 Heliora
               </span>
-              <span className="text-[0.5rem] tracking-[0.12em] uppercase" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}>
+              <span className="text-[0.42rem] sm:text-[0.5rem] tracking-[0.08em] sm:tracking-[0.12em] uppercase truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}>
                 Made with Art, Worn with Grace.
               </span>
             </Link>
@@ -328,7 +328,7 @@ export default function Navbar() {
                 <button
                   id="navbar-user-menu-btn"
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex items-center gap-2 px-3 py-1.5 border transition-all hover:border-[var(--color-espresso)]"
+                  className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 border transition-all hover:border-[var(--color-espresso)]"
                   style={{ borderColor: 'var(--color-hairline)' }}
                 >
                   {/* Avatar initials */}
@@ -450,17 +450,17 @@ export default function Navbar() {
       {/* Mobile Nav Drawer */}
       {mobileMenuOpen && (
         <div
-          className="lg:hidden border-t px-4 py-5 space-y-5"
+          className="lg:hidden border-t px-4 py-5 space-y-5 max-h-[calc(100dvh-3.5rem)] overflow-y-auto"
           style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
         >
           <div>
             <p className="section-label mb-3">Categories</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <Link
                 to="/collections/all"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 border text-xs font-mono uppercase tracking-wider"
-                style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+                className="px-3 py-2.5 rounded-md border text-[0.7rem] font-mono uppercase tracking-wider truncate"
+                style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)', backgroundColor: '#FFFFFF' }}
               >
                 All Collections
               </Link>
@@ -469,15 +469,15 @@ export default function Navbar() {
                   key={cat.id}
                   to={cat.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2 border text-xs font-mono uppercase tracking-wider"
-                  style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)' }}
+                  className="px-3 py-2.5 rounded-md border text-[0.7rem] font-mono uppercase tracking-wider truncate"
+                  style={{ borderColor: 'var(--color-hairline)', color: 'var(--color-espresso)', backgroundColor: '#FFFFFF' }}
                 >
                   {cat.label}
                 </Link>
               ))}
             </div>
           </div>
-          <div className="border-t pt-4 flex flex-wrap gap-4" style={{ borderColor: 'var(--color-hairline)' }}>
+          <div className="border-t pt-4 flex flex-wrap items-center gap-x-5 gap-y-3" style={{ borderColor: 'var(--color-hairline)' }}>
             {staticLinks.map((link) => (
               <Link
                 key={link.label}
@@ -489,14 +489,32 @@ export default function Navbar() {
                 {link.label}
               </Link>
             ))}
-            {isAdmin && (
+            {isAdmin ? (
               <Link
                 to="/admin"
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-xs font-mono uppercase tracking-wider"
-                style={{ color: 'var(--color-champagne)' }}
+                className="text-xs font-mono uppercase tracking-wider font-semibold"
+                style={{ color: 'var(--color-champagne-dark)' }}
               >
                 Admin Console
+              </Link>
+            ) : !isAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); openAuthModal('login'); }}
+                className="text-xs font-mono uppercase tracking-wider font-semibold"
+                style={{ color: 'var(--color-espresso)' }}
+              >
+                Sign In / Join
+              </button>
+            ) : (
+              <Link
+                to="/account?tab=orders"
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-xs font-mono uppercase tracking-wider font-semibold"
+                style={{ color: 'var(--color-espresso)' }}
+              >
+                My Orders
               </Link>
             )}
           </div>
@@ -506,7 +524,7 @@ export default function Navbar() {
       {/* Logged-in quick-action bar (thin strip below nav) */}
       {isAuthenticated && authUser && (
         <div
-          className="border-t px-4 md:px-8 py-1.5 flex items-center gap-6 overflow-x-auto"
+          className="border-t px-3 sm:px-4 md:px-8 py-1.5 flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar"
           style={{ borderColor: 'var(--color-hairline)', backgroundColor: isAdmin ? 'rgba(197,168,128,0.08)' : 'var(--color-ivory)' }}
         >
           {isAdmin ? (

@@ -366,7 +366,7 @@ export default function AuthPage() {
       <EditorialPanel />
 
       {/* Right — form */}
-      <div className="flex items-center justify-center px-6 py-16 lg:px-16 xl:px-24">
+      <div className="flex items-center justify-center px-4 sm:px-6 py-10 sm:py-16 lg:px-16 xl:px-24">
         <div className="w-full max-w-md">
 
           {/* Mobile logo */}

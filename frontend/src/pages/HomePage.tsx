@@ -188,7 +188,7 @@ export default function HomePage() {
       {/* HERO                                              */}
       {/* ────────────────────────────────────────────────── */}
       <section
-        className="relative min-h-[86vh] flex items-center overflow-hidden"
+        className="relative md:min-h-[82vh] flex items-center overflow-hidden"
         style={{ backgroundColor: 'var(--color-espresso)' }}
       >
         {/* Ambient glow */}
@@ -199,42 +199,42 @@ export default function HomePage() {
           }}
         />
 
-        <div className="max-w-screen-xl mx-auto px-6 sm:px-8 md:px-14 grid md:grid-cols-2 gap-12 items-center w-full py-16 md:py-20">
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-14 grid md:grid-cols-2 gap-8 md:gap-12 items-center w-full py-10 sm:py-16 md:py-20">
           {/* Left — copy */}
           <div>
-            <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
+            <p className="section-label mb-4 sm:mb-6" style={{ color: 'var(--color-champagne)' }}>
               Heliora · Handmade Marketplace
             </p>
             <h1
-              className="text-6xl md:text-8xl leading-[0.95] mb-4 whitespace-pre-line"
+              className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl leading-[1.0] mb-3 sm:mb-4 whitespace-pre-line break-words"
               style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300, letterSpacing: '-0.03em' }}
             >
               {heroHeadline}
             </h1>
             <p
-              className="text-xl md:text-2xl italic mb-6"
+              className="text-lg sm:text-xl md:text-2xl italic mb-4 sm:mb-6"
               style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 300 }}
             >
               {heroSubheadline}
             </p>
             <p
-              className="text-lg mb-10 max-w-md leading-relaxed"
+              className="text-sm sm:text-base md:text-lg mb-7 sm:mb-10 max-w-md leading-relaxed"
               style={{ color: 'rgba(243,241,236,0.65)', fontFamily: 'var(--font-sans)', fontWeight: 300 }}
             >
               Unique handmade finds crafted with care — from crochet decor and woven bags
               to thoughtful gifts made in small batches just for you.
             </p>
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4">
               <Link
                 to="/collections/all"
-                className="px-8 py-4 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90 flex items-center gap-2"
+                className="w-full sm:w-auto justify-center px-6 sm:px-8 py-3.5 sm:py-4 rounded-lg text-[0.72rem] sm:text-[0.75rem] tracking-[0.14em] uppercase font-mono transition-all hover:opacity-90 flex items-center gap-2"
                 style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)' }}
               >
                 Shop All Handmade <ArrowRight size={14} />
               </Link>
               <Link
                 to="/bespoke"
-                className="px-8 py-4 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all border border-current flex items-center gap-2"
+                className="w-full sm:w-auto justify-center px-6 sm:px-8 py-3.5 sm:py-4 rounded-lg text-[0.72rem] sm:text-[0.75rem] tracking-[0.14em] uppercase font-mono transition-all border border-current flex items-center gap-2"
                 style={{ color: 'var(--color-ivory)', borderColor: 'rgba(255,255,255,0.25)' }}
               >
                 Custom Orders
@@ -242,11 +242,11 @@ export default function HomePage() {
             </div>
 
             {/* Stats */}
-            <div className="flex gap-10 mt-14">
+            <div className="grid grid-cols-3 gap-4 sm:flex sm:gap-10 mt-9 sm:mt-14">
               {[['100%', 'Handmade goods'], ['Small', 'Batch quality'], ['Safe', 'Insured delivery']].map(([val, label]) => (
                 <div key={label}>
-                  <p style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontSize: '2rem', fontWeight: 300 }}>{val}</p>
-                  <p className="text-[0.62rem] tracking-[0.1em] uppercase mt-0.5" style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'var(--font-mono)' }}>{label}</p>
+                  <p className="text-2xl sm:text-[2rem]" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 300 }}>{val}</p>
+                  <p className="text-[0.55rem] sm:text-[0.62rem] tracking-[0.06em] sm:tracking-[0.1em] uppercase mt-0.5" style={{ color: 'rgba(243,241,236,0.45)', fontFamily: 'var(--font-mono)' }}>{label}</p>
                 </div>
               ))}
             </div>
@@ -564,8 +564,8 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Scroll hint */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-30">
+        {/* Scroll hint (desktop only) */}
+        <div className="hidden md:flex absolute bottom-8 left-1/2 -translate-x-1/2 flex-col items-center gap-2 opacity-30">
           <div className="w-px h-12" style={{ backgroundColor: 'var(--color-champagne)' }} />
           <p className="section-label" style={{ color: 'var(--color-ivory)' }}>scroll</p>
         </div>
@@ -575,20 +575,20 @@ export default function HomePage() {
       {/* CATEGORY SCROLLER                                 */}
       {/* ────────────────────────────────────────────────── */}
       <section
-        className="py-20 px-4 md:px-8 border-b"
+        className="py-12 sm:py-20 px-3 sm:px-4 md:px-8 border-b"
         style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
       >
         <div className="max-w-screen-xl mx-auto">
-          <div className="flex items-end justify-between mb-10">
-            <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+          <div className="flex items-end justify-between gap-3 mb-6 sm:mb-10">
+            <h2 className="text-2xl sm:text-[2.5rem] leading-tight" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 300 }}>
               By Category
             </h2>
-            <Link to="/collections/all" className="flex items-center gap-2 section-label hover:opacity-60 transition-opacity" style={{ color: 'var(--color-stone)' }}>
+            <Link to="/collections/all" className="flex items-center gap-1.5 section-label hover:opacity-60 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
               View All <ArrowRight size={12} />
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
             {activeCategories.map((cat) => {
               const catProducts = activeProducts.filter(
                 (p) =>
@@ -666,20 +666,20 @@ export default function HomePage() {
       {/* ────────────────────────────────────────────────── */}
       {/* BESTSELLERS                                        */}
       {/* ────────────────────────────────────────────────── */}
-      <section className="py-20 px-4 md:px-8" style={{ backgroundColor: 'var(--color-ivory)' }}>
+      <section className="py-12 sm:py-20 px-3 sm:px-4 md:px-8" style={{ backgroundColor: 'var(--color-ivory)' }}>
         <div className="max-w-screen-xl mx-auto">
-          <div className="flex items-end justify-between mb-10">
+          <div className="flex items-end justify-between gap-3 mb-6 sm:mb-10">
             <div>
-              <p className="section-label mb-2">Most Loved</p>
-              <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
+              <p className="section-label mb-1.5 sm:mb-2">Most Loved</p>
+              <h2 className="text-2xl sm:text-[2.5rem] leading-tight" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 300 }}>
                 Customer Favourites
               </h2>
             </div>
-            <Link to="/collections/all" className="section-label hover:opacity-60 transition-opacity flex items-center gap-2" style={{ color: 'var(--color-stone)' }}>
-              Full Collection <ArrowRight size={12} />
+            <Link to="/collections/all" className="section-label hover:opacity-60 transition-opacity flex items-center gap-1.5 whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
+              View All <ArrowRight size={12} />
             </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {featuredProducts.map((product) => {
               const displayPrice = Number(product.price ?? product.baseCraftsmanshipFee ?? 0);
               const productHref = `/products/${product.slug}`;
@@ -715,11 +715,11 @@ export default function HomePage() {
                       }
                     />
                   </div>
-                  <div className="p-4 space-y-2">
+                  <div className="p-2.5 sm:p-4 space-y-1.5 sm:space-y-2">
                     {product.isBestseller && (
-                      <p className="text-[0.6rem] uppercase tracking-wider font-semibold" style={{ color: '#8A6F45' }}>★ Bestseller</p>
+                      <p className="text-[0.55rem] sm:text-[0.6rem] uppercase tracking-wider font-semibold" style={{ color: '#8A6F45' }}>★ Bestseller</p>
                     )}
-                    <p className="line-clamp-2 text-[0.95rem] font-medium leading-snug" style={{ color: 'var(--color-espresso)' }}>
+                    <p className="line-clamp-2 text-[0.82rem] sm:text-[0.95rem] font-medium leading-snug" style={{ color: 'var(--color-espresso)' }}>
                       {product.name}
                     </p>
                     <PriceDisplay
@@ -741,34 +741,34 @@ export default function HomePage() {
       {/* ────────────────────────────────────────────────── */}
       <section
         id="standards"
-        className="py-20 px-4 md:px-8 border-b"
+        className="py-12 sm:py-20 px-4 md:px-8 border-b"
         style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-espresso)' }}
       >
         <div className="max-w-screen-xl mx-auto">
-          <p className="section-label mb-3" style={{ color: 'var(--color-champagne)' }}>Our Standards</p>
-          <h2 className="mb-12" style={{ fontFamily: 'var(--font-serif)', fontSize: '2.5rem', color: 'var(--color-alabaster)', fontWeight: 300 }}>
+          <p className="section-label mb-2 sm:mb-3" style={{ color: 'var(--color-champagne)' }}>Our Standards</p>
+          <h2 className="mb-8 sm:mb-12 text-2xl sm:text-[2.5rem] leading-tight" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300 }}>
             Four Commitments. No Compromise.
           </h2>
 
           {/* Tab headers */}
           <div
-            className="flex border-b mb-0"
+            className="flex gap-4 sm:gap-0 border-b mb-0 overflow-x-auto no-scrollbar"
             style={{ borderColor: 'rgba(255,255,255,0.1)' }}
           >
             {STANDARDS.map((s, i) => (
               <button
                 key={s.number}
                 onClick={() => setActiveStandard(i)}
-                className="flex-1 pb-4 text-left transition-all"
+                className="flex-shrink-0 min-w-[84px] sm:flex-1 pb-3 sm:pb-4 text-left transition-all"
                 style={{
                   borderBottom: `2px solid ${activeStandard === i ? 'var(--color-champagne)' : 'transparent'}`,
                   marginBottom: '-1px',
                 }}
               >
-                <p className="section-label mb-1" style={{ color: activeStandard === i ? 'var(--color-champagne)' : 'rgba(255,255,255,0.4)' }}>
+                <p className="section-label mb-0.5 sm:mb-1" style={{ color: activeStandard === i ? 'var(--color-champagne)' : 'rgba(255,255,255,0.4)' }}>
                   {s.number}
                 </p>
-                <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', color: activeStandard === i ? 'var(--color-alabaster)' : 'rgba(255,255,255,0.5)', fontWeight: 300 }}>
+                <p className="text-[0.95rem] sm:text-[1.1rem] whitespace-nowrap" style={{ fontFamily: 'var(--font-serif)', color: activeStandard === i ? 'var(--color-alabaster)' : 'rgba(255,255,255,0.5)', fontWeight: 300 }}>
                   {s.title}
                 </p>
               </button>
@@ -781,7 +781,7 @@ export default function HomePage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="pt-10 grid md:grid-cols-2 gap-12"
+            className="pt-7 sm:pt-10 grid md:grid-cols-2 gap-8 sm:gap-12"
           >
             <div>
               <h3 className="text-4xl mb-4" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300 }}>

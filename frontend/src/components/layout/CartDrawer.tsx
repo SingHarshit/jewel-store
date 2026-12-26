@@ -56,14 +56,14 @@ export default function CartDrawer() {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'tween', duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
-            className="fixed right-0 top-0 h-full w-full max-w-md flex flex-col z-50 shadow-2xl"
+            className="fixed right-0 top-0 h-[100dvh] w-full max-w-md flex flex-col z-50 shadow-2xl"
             style={{ backgroundColor: 'var(--color-alabaster)' }}
             aria-label="Shopping bag"
             role="dialog"
           >
             {/* Header */}
             <div
-              className="flex items-center justify-between px-6 py-5 border-b"
+              className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b"
               style={{ borderColor: 'var(--color-hairline)' }}
             >
               <div>
@@ -78,7 +78,7 @@ export default function CartDrawer() {
             </div>
 
             {/* Cart items */}
-            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
               {cart.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full gap-4 py-12 text-center">
                   <div

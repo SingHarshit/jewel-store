@@ -293,7 +293,7 @@ export default function CollectionPage() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
           {products.map((product) => (
             <ProductCard key={product.id} product={product} currency={currency} />
           ))}
@@ -359,9 +359,9 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
           }
         />
 
-        {/* Quick View overlay on hover */}
+        {/* Quick View overlay on hover (desktop) */}
         <div
-          className="absolute inset-0 flex items-end justify-center pb-4 transition-opacity"
+          className="hidden sm:flex absolute inset-0 items-end justify-center pb-4 transition-opacity"
           style={{ opacity: hovered ? 1 : 0 }}
         >
           <span
@@ -374,9 +374,9 @@ function ProductCard({ product, currency }: { product: JewelryProduct; currency:
       </Link>
 
       {/* Info */}
-      <div className="p-4 space-y-2">
+      <div className="p-2.5 sm:p-4 space-y-1.5 sm:space-y-2">
         <Link to={productHref}>
-          <p className="text-[0.95rem] font-medium leading-snug line-clamp-2" style={{ color: 'var(--color-espresso)' }}>
+          <p className="text-[0.82rem] sm:text-[0.95rem] font-medium leading-snug line-clamp-2" style={{ color: 'var(--color-espresso)' }}>
             {product.name}
           </p>
         </Link>

@@ -38,8 +38,8 @@ export default function Footer() {
       className="border-t"
       style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
     >
-      <div className="max-w-screen-xl mx-auto px-4 md:px-8 py-16">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-12">
+      <div className="max-w-screen-xl mx-auto px-4 md:px-8 py-10 sm:py-14">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-6 sm:gap-8 mb-10 sm:mb-12">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <Link to="/" className="block mb-4">
@@ -85,7 +85,7 @@ export default function Footer() {
             © {new Date().getFullYear()} Heliora. All rights reserved.
             All prices in INR (₹) unless otherwise indicated.
           </p>
-          <div className="flex gap-6">
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
             {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map((label) => (
               <a
                 key={label}

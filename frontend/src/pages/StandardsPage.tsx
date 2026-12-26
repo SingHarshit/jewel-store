@@ -105,12 +105,12 @@ export default function StandardsPage() {
           className="absolute inset-0 opacity-10"
           style={{ background: 'radial-gradient(ellipse at 60% 40%, #C5A880 0%, transparent 70%)' }}
         />
-        <div className="relative max-w-screen-xl mx-auto px-8 md:px-16 text-center">
+        <div className="relative max-w-screen-xl mx-auto px-4 sm:px-8 md:px-16 text-center">
           <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
             HELIORA STANDARDS \u2014 ESTABLISHED 2019
           </p>
           <h1
-            className="font-serif text-5xl md:text-7xl mb-8 leading-tight"
+            className="font-serif text-3xl sm:text-5xl md:text-7xl mb-6 sm:mb-8 leading-tight"
             style={{ color: 'var(--color-alabaster)' }}
           >
             No compromises.
@@ -125,9 +125,9 @@ export default function StandardsPage() {
 
       {/* Four Standards Tabs */}
       <section className="py-24" style={{ backgroundColor: 'var(--color-alabaster)' }}>
-        <div className="max-w-screen-xl mx-auto px-8 md:px-16">
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-16">
           <div
-            className="flex gap-0 border-b mb-16 overflow-x-auto"
+            className="flex gap-0 border-b mb-10 sm:mb-16 overflow-x-auto no-scrollbar"
             style={{ borderColor: 'var(--color-hairline)' }}
           >
             {STANDARDS.map((s, i) => (
