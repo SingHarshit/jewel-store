@@ -2180,8 +2180,16 @@ function OrderPipelineManager({
     setSendingEmail(true);
     setActionError(null);
     try {
-      await adminApi.resendOrderEmail(order.id);
-      showStatus(`✓ Order email resent to ${emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com'}`);
+      const res = await adminApi.resendOrderEmail(order.id);
+      const parts: string[] = [];
+      if (res.storeEmailSent) parts.push(`store (${emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com'})`);
+      if (res.customerEmailSent) parts.push('customer');
+      const targetText = parts.length > 0 ? parts.join(' & ') : (emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com');
+      const invoiceText = res.invoiceAttached ? ' with PDF invoice' : '';
+      showStatus(`✓ Order confirmation sent to ${targetText}${invoiceText}`);
+      if (res.reason) {
+        setActionError(`Partial issue: ${res.reason}`);
+      }
     } catch (err) {
       setActionError(extractErrorMsg(err, 'Could not resend order email. Verify SMTP credentials on EC2.'));
     } finally {

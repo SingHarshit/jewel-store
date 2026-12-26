@@ -539,10 +539,22 @@ export const adminApi = {
   },
 
   /** POST /api/v1/admin/orders/:id/resend-email */
-  resendOrderEmail: async (orderId: string): Promise<{ sent: boolean; reason?: string }> => {
-    const res = await client.post<{ sent: boolean; reason?: string }>(
-      `/admin/orders/${orderId}/resend-email`
-    );
+  resendOrderEmail: async (
+    orderId: string
+  ): Promise<{
+    sent: boolean;
+    storeEmailSent?: boolean;
+    customerEmailSent?: boolean;
+    invoiceAttached?: boolean;
+    reason?: string;
+  }> => {
+    const res = await client.post<{
+      sent: boolean;
+      storeEmailSent?: boolean;
+      customerEmailSent?: boolean;
+      invoiceAttached?: boolean;
+      reason?: string;
+    }>(`/admin/orders/${orderId}/resend-email`);
     return res.data;
   },
 

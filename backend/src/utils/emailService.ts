@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
+import { generateOrderInvoicePdf } from './pdfGenerator.js';
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -43,6 +44,29 @@ export interface OrderConfirmationEmailInput {
   items: any[];
 }
 
+export interface OrderEmailResult {
+  sent: boolean;
+  storeEmailSent?: boolean;
+  customerEmailSent?: boolean;
+  invoiceAttached?: boolean;
+  reason?: string;
+}
+
+function createTransporter() {
+  const smtpUser = env.SMTP_USER.trim();
+  const smtpPass = env.SMTP_PASS.trim();
+  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && env.SMTP_PORT === 465;
+  return nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    secure,
+    auth: {
+      user: smtpUser,
+      pass: smtpPass
+    }
+  });
+}
+
 export function getEmailServiceStatus() {
   const configured = Boolean(env.SMTP_USER.trim() && env.SMTP_PASS.trim());
   return {
@@ -63,19 +87,13 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
       reason: 'SMTP_USER / SMTP_PASS are not configured in the server .env file.'
     };
   }
-  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && env.SMTP_PORT === 465;
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure,
-    auth: { user: env.SMTP_USER.trim(), pass: env.SMTP_PASS.trim() }
-  });
+  const transporter = createTransporter();
   try {
     await transporter.sendMail({
       from: env.SMTP_FROM.trim() || `"Heliora Orders" <${env.SMTP_USER.trim()}>`,
       to: status.notificationEmail,
       subject: 'Heliora Order Email Check — SMTP Connected',
-      text: `This is a test confirmation from Heliora (${new Date().toISOString()}). Order confirmation emails will be delivered here automatically.`
+      text: `This is a test confirmation from Heliora (${new Date().toISOString()}). Order confirmations and PDF invoices will be sent automatically.`
     });
     console.log(`[EmailService] Test email sent successfully to ${status.notificationEmail}`);
     return { sent: true, to: status.notificationEmail };
@@ -85,53 +103,7 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
   }
 }
 
-export async function sendOrderConfirmationEmail(
-  order: OrderConfirmationEmailInput
-): Promise<{ sent: boolean; reason?: string }> {
-  const smtpUser = env.SMTP_USER.trim();
-  const smtpPass = env.SMTP_PASS.trim();
-  const storeEmail = env.ORDER_NOTIFICATION_EMAIL.trim() || 'Helioraelan.pvt.ltd@gmail.com';
-
-  if (!smtpUser || !smtpPass) {
-    console.warn(
-      `[EmailService] SMTP_USER / SMTP_PASS not configured; skipped order confirmation email for ${order.orderNumber} (target: ${storeEmail}).`
-    );
-    return { sent: false, reason: 'SMTP credentials not configured' };
-  }
-
-  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && env.SMTP_PORT === 465;
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure,
-    auth: {
-      user: smtpUser,
-      pass: smtpPass
-    }
-  });
-
-  const addr = order.shippingAddress ?? {};
-  const customerName =
-    addr.fullName ||
-    addr.name ||
-    [order.customer?.firstName, order.customer?.lastName].filter(Boolean).join(' ') ||
-    'Customer';
-  const customerEmail = addr.email || order.customer?.email || '';
-  const customerPhone = addr.phone || 'Not provided';
-  const street = addr.street || addr.line1 || '';
-  const city = addr.city || '';
-  const state = addr.state || '';
-  const postalCode = addr.postalCode || addr.postcode || '';
-  const country = addr.country || '';
-
-  const fullAddressLine = [street, city, state, postalCode, country].filter(Boolean).join(', ');
-  const formattedTotal = formatAmount(order.totalAmount, order.currency);
-  const placedDate = new Date(order.placedAt).toLocaleString('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Kolkata'
-  });
-
+function buildItemsMarkup(order: OrderConfirmationEmailInput) {
   const itemRowsHtml = order.items
     .map((item) => {
       const qty = Math.max(1, Number(item.quantity || 1));
@@ -144,19 +116,14 @@ export async function sendOrderConfirmationEmail(
               .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`)
               .join(' · ')
           : '';
-      const specSummary =
-        item.isConfigurable !== false && item.config?.metalPurity
-          ? `${escapeHtml(item.config.metalPurity)} ${escapeHtml(item.config.metalColor || '')} · ${escapeHtml(item.config.caratWeight || '')}ct ${escapeHtml(item.config.stone || '')}`
-          : '';
 
       return `
         <tr>
           <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;vertical-align:top;">
             <div style="font-weight:600;color:#141413;">${escapeHtml(item.productName || item.sku || item.productId)}</div>
             <div style="font-size:12px;color:#6e6a63;">SKU: ${escapeHtml(item.sku || 'N/A')}</div>
-            ${specSummary ? `<div style="font-size:12px;color:#6e6a63;">Spec: ${specSummary}</div>` : ''}
             ${optionsEntries ? `<div style="font-size:12px;color:#8a6f45;">${optionsEntries}</div>` : ''}
-            ${item.engraving ? `<div style="font-size:12px;color:#6e6a63;font-style:italic;">Note/Engraving: "${escapeHtml(item.engraving)}"</div>` : ''}
+            ${item.engraving ? `<div style="font-size:12px;color:#6e6a63;font-style:italic;">Note: "${escapeHtml(item.engraving)}"</div>` : ''}
           </td>
           <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;text-align:center;vertical-align:top;">${qty}</td>
           <td style="padding:10px 8px;border-bottom:1px solid #e6e4dd;text-align:right;vertical-align:top;">${escapeHtml(formatAmount(unitPrice, order.currency))}</td>
@@ -182,11 +149,83 @@ export async function sendOrderConfirmationEmail(
     })
     .join('\n');
 
-  const html = `
+  return { itemRowsHtml, itemLinesText };
+}
+
+export async function sendOrderConfirmationEmail(
+  order: OrderConfirmationEmailInput
+): Promise<OrderEmailResult> {
+  const smtpUser = env.SMTP_USER.trim();
+  const smtpPass = env.SMTP_PASS.trim();
+  const storeEmail = env.ORDER_NOTIFICATION_EMAIL.trim() || 'Helioraelan.pvt.ltd@gmail.com';
+
+  if (!smtpUser || !smtpPass) {
+    console.warn(
+      `[EmailService] SMTP_USER / SMTP_PASS not configured; skipped order confirmation email for ${order.orderNumber} (target: ${storeEmail}).`
+    );
+    return {
+      sent: false,
+      storeEmailSent: false,
+      customerEmailSent: false,
+      invoiceAttached: false,
+      reason: 'SMTP credentials not configured'
+    };
+  }
+
+  const transporter = createTransporter();
+  const addr = order.shippingAddress ?? {};
+  const customerName =
+    addr.fullName ||
+    addr.name ||
+    [order.customer?.firstName, order.customer?.lastName].filter(Boolean).join(' ') ||
+    'Customer';
+  const customerEmail = String(addr.email || order.customer?.email || '').trim();
+  const customerPhone = addr.phone || 'Not provided';
+  const street = addr.street || addr.line1 || '';
+  const city = addr.city || '';
+  const state = addr.state || '';
+  const postalCode = addr.postalCode || addr.postcode || '';
+  const country = addr.country || '';
+
+  const fullAddressLine = [street, city, state, postalCode, country].filter(Boolean).join(', ');
+  const formattedTotal = formatAmount(order.totalAmount, order.currency);
+  const placedDate = new Date(order.placedAt).toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata'
+  });
+
+  // Generate PDF invoice once and attach to both emails
+  let invoiceBuffer: Buffer | null = null;
+  try {
+    invoiceBuffer = await generateOrderInvoicePdf(order);
+  } catch (err: any) {
+    console.error(
+      `[EmailService] Failed to generate PDF invoice for ${order.orderNumber}:`,
+      err?.message || err
+    );
+  }
+
+  const invoiceFilename = `Heliora-Invoice-${order.orderNumber}.pdf`;
+  const attachments = invoiceBuffer
+    ? [
+        {
+          filename: invoiceFilename,
+          content: invoiceBuffer,
+          contentType: 'application/pdf'
+        }
+      ]
+    : [];
+
+  const { itemRowsHtml, itemLinesText } = buildItemsMarkup(order);
+  const fromAddress = env.SMTP_FROM.trim() || `"Heliora" <${smtpUser}>`;
+
+  // ── 1. Store Owner Notification Email ──────────────────────
+  const storeHtml = `
     <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px;color:#141413;">
       <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;">
         <div style="background:#141413;padding:24px 28px;color:#f3f1ec;">
-          <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;">Heliora · Order Confirmation</div>
+          <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;">Heliora · New Order Received</div>
           <h1 style="margin:6px 0 0;font-size:22px;font-weight:400;">Order ${escapeHtml(order.orderNumber)}</h1>
           <div style="font-size:12px;color:#c9c5bc;margin-top:4px;">Placed on ${escapeHtml(placedDate)} IST</div>
         </div>
@@ -237,8 +276,8 @@ export async function sendOrderConfirmationEmail(
     </div>
   `;
 
-  const text = [
-    `HELIORA ORDER CONFIRMATION — ${order.orderNumber}`,
+  const storeText = [
+    `HELIORA NEW ORDER — ${order.orderNumber}`,
     `Placed on: ${placedDate} IST`,
     '',
     'CUSTOMER & DELIVERY ADDRESS',
@@ -257,28 +296,153 @@ export async function sendOrderConfirmationEmail(
     '',
     'ORDER ITEMS',
     itemLinesText,
+    ...(order.orderNotes ? ['', `ORDER NOTES: ${order.orderNotes}`] : []),
     '',
-    ...(order.orderNotes ? [`ORDER NOTES: ${order.orderNotes}`] : [])
+    invoiceBuffer ? `Invoice attached: ${invoiceFilename}` : ''
   ].join('\n');
 
-  const recipients = [storeEmail];
-  const fromAddress = env.SMTP_FROM.trim() || `"Heliora Orders" <${smtpUser}>`;
+  // ── 2. Customer Order Confirmation Email (5–7 Days + Invoice) ──
+  const customerHtml = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px;color:#141413;">
+      <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;">
+        <div style="background:#141413;padding:28px;color:#f3f1ec;">
+          <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;">Heliora · Order Confirmed</div>
+          <h1 style="margin:6px 0 0;font-size:24px;font-weight:400;">Thank you for your order, ${escapeHtml(customerName)}!</h1>
+          <div style="font-size:13px;color:#c9c5bc;margin-top:6px;">Order ${escapeHtml(order.orderNumber)} · ${escapeHtml(placedDate)} IST</div>
+        </div>
+
+        <div style="padding:26px 28px;">
+          <div style="background:#f0fbf4;border:1px solid #bce5cc;border-radius:8px;padding:16px 18px;margin-bottom:22px;">
+            <div style="font-size:14px;font-weight:700;color:#146c3b;margin-bottom:4px;">
+              Estimated Delivery: 5 to 7 Business Days
+            </div>
+            <div style="font-size:13px;color:#2c5e41;line-height:1.5;">
+              Your order is confirmed and our team is preparing it with care. Your order will be delivered to your doorstep within <strong>5 to 7 business days</strong>. Your PDF invoice is attached to this email.
+            </div>
+          </div>
+
+          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:0 0 10px;">Your Order Summary</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+            <thead>
+              <tr style="background:#faf9f6;text-align:left;">
+                <th style="padding:8px;border-bottom:1px solid #d0cec8;">Item</th>
+                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:center;">Qty</th>
+                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:right;">Price</th>
+                <th style="padding:8px;border-bottom:1px solid #d0cec8;text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${itemRowsHtml}</tbody>
+          </table>
+
+          <div style="text-align:right;font-size:16px;font-weight:700;padding-bottom:18px;border-bottom:1px solid #e6e4dd;">
+            Total Paid: ${escapeHtml(formattedTotal)}
+          </div>
+
+          <h2 style="font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:#8a6f45;margin:18px 0 8px;">Delivery Address</h2>
+          <p style="font-size:13px;line-height:1.6;margin:0 0 16px;color:#2b2926;">
+            <strong>${escapeHtml(customerName)}</strong><br/>
+            ${escapeHtml(fullAddressLine || 'Not provided')}<br/>
+            Phone: ${escapeHtml(customerPhone)}
+          </p>
+
+          <p style="font-size:12px;color:#6e6a63;margin:0 0 18px;">
+            Payment Ref: <span style="font-family:monospace;color:#141413;">${escapeHtml(order.razorpayPaymentId || 'Confirmed')}</span>
+          </p>
+
+          <div style="text-align:center;margin:22px 0;">
+            <a href="https://helioraelan.in/account?tab=orders" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:12px 24px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;border-radius:6px;">
+              View My Order
+            </a>
+          </div>
+
+          <p style="font-size:12px;color:#6e6a63;line-height:1.6;border-top:1px solid #e6e4dd;padding-top:14px;margin:0;">
+            Need help with your order? Just reply to this email or write to us at <a href="mailto:${escapeHtml(storeEmail)}" style="color:#8a6f45;">${escapeHtml(storeEmail)}</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const customerText = [
+    `Hi ${customerName},`,
+    '',
+    `Thank you for your order with Heliora! Your order ${order.orderNumber} is confirmed.`,
+    '',
+    'ESTIMATED DELIVERY: Your order shall be delivered within 5 to 7 business days.',
+    invoiceBuffer ? `Your invoice (${invoiceFilename}) is attached to this email.` : '',
+    '',
+    'ORDER SUMMARY',
+    itemLinesText,
+    `Total Paid: ${formattedTotal}`,
+    '',
+    'DELIVERY ADDRESS',
+    `${customerName}`,
+    `${fullAddressLine || 'Not provided'}`,
+    `Phone: ${customerPhone}`,
+    '',
+    `Payment Reference: ${order.razorpayPaymentId || 'Confirmed'}`,
+    'Track your order: https://helioraelan.in/account?tab=orders',
+    '',
+    `Questions? Reply to ${storeEmail}`,
+    '— Team Heliora'
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
+
+  let storeEmailSent = false;
+  let customerEmailSent = false;
+  const errors: string[] = [];
 
   try {
-    const info = await transporter.sendMail({
+    const storeInfo = await transporter.sendMail({
       from: fromAddress,
-      to: recipients,
+      to: storeEmail,
       replyTo: customerEmail || undefined,
       subject: `New Order Confirmed: ${order.orderNumber} (${formattedTotal}) — ${customerName}`,
-      text,
-      html
+      text: storeText,
+      html: storeHtml,
+      attachments
     });
+    storeEmailSent = true;
     console.log(
-      `[EmailService] Sent order confirmation for ${order.orderNumber} to ${storeEmail} (messageId: ${info.messageId})`
+      `[EmailService] Store notification sent for ${order.orderNumber} to ${storeEmail} (messageId: ${storeInfo.messageId})`
     );
-    return { sent: true };
   } catch (err: any) {
-    console.error(`[EmailService] Failed to send order confirmation for ${order.orderNumber}:`, err?.message || err);
-    return { sent: false, reason: err?.message || 'SMTP send failed' };
+    const msg = err?.message || 'Store email send failed';
+    errors.push(`Store email: ${msg}`);
+    console.error(`[EmailService] Failed to send store email for ${order.orderNumber}:`, msg);
   }
+
+  // Send customer confirmation email with PDF invoice (avoid duplicate if same as store email)
+  if (customerEmail && customerEmail.toLowerCase() !== storeEmail.toLowerCase()) {
+    try {
+      const custInfo = await transporter.sendMail({
+        from: fromAddress,
+        to: customerEmail,
+        replyTo: storeEmail,
+        subject: `Your Heliora Order ${order.orderNumber} is Confirmed (Delivery in 5–7 Days)`,
+        text: customerText,
+        html: customerHtml,
+        attachments
+      });
+      customerEmailSent = true;
+      console.log(
+        `[EmailService] Customer confirmation + invoice sent for ${order.orderNumber} to ${customerEmail} (messageId: ${custInfo.messageId})`
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Customer email send failed';
+      errors.push(`Customer email: ${msg}`);
+      console.error(`[EmailService] Failed to send customer email for ${order.orderNumber}:`, msg);
+    }
+  } else if (customerEmail && customerEmail.toLowerCase() === storeEmail.toLowerCase()) {
+    customerEmailSent = storeEmailSent;
+  }
+
+  return {
+    sent: storeEmailSent || customerEmailSent,
+    storeEmailSent,
+    customerEmailSent,
+    invoiceAttached: Boolean(invoiceBuffer),
+    ...(errors.length > 0 ? { reason: errors.join(' | ') } : {})
+  };
 }
