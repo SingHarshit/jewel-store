@@ -200,9 +200,13 @@ export const paymentService = {
     // Build the initialized 8-stage manufacturing timeline
     const initialStages = build8StageTimeline(OrderStage.SPECS_LOCKED, false);
 
-    // Update order state
-    const updatedOrder = await prisma.order.update({
-      where: { id: order.id },
+    // Atomic state transition prevents duplicate emails or audit rows if
+    // verify-payment and Razorpay's payment.captured webhook race concurrently
+    const claim = await prisma.order.updateMany({
+      where: {
+        id: order.id,
+        paymentStatus: { not: PaymentStatus.CAPTURED }
+      },
       data: {
         orderStatus: OrderStatus.PLACED,
         paymentStatus: PaymentStatus.CAPTURED,
@@ -213,6 +217,32 @@ export const paymentService = {
         stages: initialStages
       }
     });
+
+    if (claim.count === 0) {
+      const latest = await prisma.order.findUnique({ where: { id: order.id } });
+      const current = latest || order;
+      return {
+        success: true,
+        message: 'Payment already verified and captured.',
+        order: {
+          id: current.id,
+          orderNumber: current.orderNumber,
+          items: current.items,
+          totalUSD: Number(current.totalAmount),
+          currency: current.currency,
+          orderStatus: current.orderStatus,
+          paymentStatus: current.paymentStatus,
+          currentStage: current.currentStage.toLowerCase(),
+          stages: current.stages,
+          razorpayOrderId: current.razorpayOrderId,
+          razorpayPaymentId: current.razorpayPaymentId,
+          placedAt: current.createdAt.toISOString(),
+          sizingKitVoucherGenerated: null
+        }
+      };
+    }
+
+    const updatedOrder = (await prisma.order.findUnique({ where: { id: order.id } }))!;
 
     // Create payment transaction audit record
     await prisma.paymentTransaction.create({
