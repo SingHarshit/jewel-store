@@ -165,7 +165,12 @@ const btnSecondaryStyle: React.CSSProperties = {
 
 function extractErrorMsg(err: any, fallback: string): string {
   const errObj = err?.response?.data?.error;
-  const baseMsg = errObj?.message || err?.response?.data?.message || err?.message || fallback;
+  const baseMsg =
+    errObj?.message ||
+    err?.response?.data?.reason ||
+    err?.response?.data?.message ||
+    err?.message ||
+    fallback;
   const details = errObj?.details;
 
   if (details && typeof details === 'object') {
@@ -2132,10 +2137,20 @@ function OrderPipelineManager({
     configured: boolean;
     host: string;
     port: number;
+    secure?: boolean;
     sender: string | null;
     notificationEmail: string;
+    lastError?: string | null;
+    lastSuccessAt?: string | null;
   } | null>(null);
   const [sendingEmail, setSendingEmail] = useState(false);
+
+  const refreshEmailStatus = () => {
+    adminApi
+      .getEmailStatus()
+      .then((s) => setEmailStatus(s))
+      .catch(() => {});
+  };
 
   useEffect(() => {
     if (!selectedOrder && orders.length > 0) {
@@ -2144,10 +2159,7 @@ function OrderPipelineManager({
   }, [orders, selectedOrder]);
 
   useEffect(() => {
-    adminApi
-      .getEmailStatus()
-      .then((s) => setEmailStatus(s))
-      .catch(() => {});
+    refreshEmailStatus();
   }, []);
 
   const order = orders.find((o) => o.id === selectedOrder) ?? null;
@@ -2172,6 +2184,7 @@ function OrderPipelineManager({
       setActionError(extractErrorMsg(err, 'Failed to send test email. Check SMTP_USER / SMTP_PASS in EC2 .env.'));
     } finally {
       setSendingEmail(false);
+      refreshEmailStatus();
     }
   };
 
@@ -2279,19 +2292,28 @@ function OrderPipelineManager({
       {/* SMTP Status Banner */}
       {emailStatus && (
         <div
-          className="mb-5 p-3.5 flex flex-wrap items-center justify-between gap-3"
+          className="mb-5 p-3.5 flex flex-col gap-1.5"
           style={{
-            backgroundColor: emailStatus.configured ? 'rgba(45,138,90,0.12)' : 'rgba(232,184,106,0.12)',
-            border: `1px solid ${emailStatus.configured ? ADMIN_SUCCESS : '#E8B86A'}`,
+            backgroundColor: !emailStatus.configured
+              ? 'rgba(232,184,106,0.12)'
+              : emailStatus.lastError
+                ? 'rgba(204,34,68,0.10)'
+                : 'rgba(45,138,90,0.12)',
+            border: `1px solid ${!emailStatus.configured ? '#E8B86A' : emailStatus.lastError ? ADMIN_DANGER : ADMIN_SUCCESS}`,
             fontSize: '0.68rem',
             color: '#F3F1EC',
           }}
         >
-          <div className="flex items-center gap-2">
-            <Mail size={14} style={{ color: emailStatus.configured ? ADMIN_SUCCESS : '#E8B86A', flexShrink: 0 }} />
+          <div className="flex items-center gap-2 flex-wrap">
+            <Mail size={14} style={{ color: !emailStatus.configured ? '#E8B86A' : emailStatus.lastError ? ADMIN_DANGER : ADMIN_SUCCESS, flexShrink: 0 }} />
             {emailStatus.configured ? (
               <span>
-                Order confirmation emails active → <strong style={{ color: ADMIN_CHAMPAGNE }}>{emailStatus.notificationEmail}</strong>
+                SMTP configured (<code style={{ color: ADMIN_CHAMPAGNE }}>{emailStatus.host}:{emailStatus.port}</code>) → <strong style={{ color: ADMIN_CHAMPAGNE }}>{emailStatus.notificationEmail}</strong>
+                {emailStatus.lastSuccessAt && (
+                  <span style={{ color: '#8FE0B0', marginLeft: 8 }}>
+                    · Last sent {new Date(emailStatus.lastSuccessAt).toLocaleTimeString('en-IN')}
+                  </span>
+                )}
               </span>
             ) : (
               <span>
@@ -2299,6 +2321,11 @@ function OrderPipelineManager({
               </span>
             )}
           </div>
+          {emailStatus.lastError && (
+            <div style={{ color: '#FFB4C0', fontSize: '0.66rem', paddingLeft: 22 }}>
+              Last SMTP error: {emailStatus.lastError}
+            </div>
+          )}
         </div>
       )}
 

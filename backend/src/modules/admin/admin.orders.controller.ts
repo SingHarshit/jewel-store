@@ -17,7 +17,14 @@ export const adminOrdersController = {
   resendEmail: asyncHandler(async (req, res) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const result = await adminService.resendOrderEmail(id);
-    res.status(result.sent ? 200 : 400).json(result);
+    if (result.sent) {
+      res.status(200).json(result);
+    } else {
+      res.status(400).json({
+        ...result,
+        error: { message: result.reason || 'Could not send order email' }
+      });
+    }
   }),
 
   emailStatus: asyncHandler(async (_req, res) => {
@@ -26,7 +33,14 @@ export const adminOrdersController = {
 
   sendTestEmail: asyncHandler(async (_req, res) => {
     const result = await adminService.sendAdminTestEmail();
-    res.status(result.sent ? 200 : 400).json(result);
+    if (result.sent) {
+      res.status(200).json(result);
+    } else {
+      res.status(400).json({
+        ...result,
+        error: { message: result.reason || 'SMTP test email failed' }
+      });
+    }
   }),
 
   issueVaultCertificate: asyncHandler(async (req, res) => {

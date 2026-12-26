@@ -84,17 +84,53 @@ export interface OrderEmailResult {
   reason?: string;
 }
 
+function cleanEnvValue(value: string, removeAllWhitespace = false): string {
+  const trimmed = String(value ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
+  return removeAllWhitespace ? trimmed.replace(/\s+/g, '') : trimmed;
+}
+
+function getResolvedSmtpConfig() {
+  const host = cleanEnvValue(env.SMTP_HOST || 'smtp.gmail.com');
+  const port = Number(env.SMTP_PORT || 465);
+  const user = cleanEnvValue(env.SMTP_USER);
+  const isGmail = host.toLowerCase().includes('gmail.com');
+  const pass = cleanEnvValue(env.SMTP_PASS, isGmail);
+  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && port === 465;
+  const from = cleanEnvValue(env.SMTP_FROM) || (user ? `"Heliora" <${user}>` : '');
+  const notificationEmail = cleanEnvValue(env.ORDER_NOTIFICATION_EMAIL) || HELIORA_SELLER.email;
+  return { host, port, user, pass, secure, isGmail, from, notificationEmail };
+}
+
+let lastSmtpError: string | null = null;
+let lastSmtpSuccessAt: string | null = null;
+
 // ── Pooled SMTP Transporter (reused across orders for speed) ──
 let cachedTransporter: Transporter | null = null;
 let cachedConfigKey = '';
 
+function buildTransport(host: string, port: number, secure: boolean, user: string, pass: string, pool: boolean): Transporter {
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    requireTLS: !secure && port === 587,
+    family: 4,
+    pool,
+    maxConnections: pool ? 3 : 1,
+    maxMessages: pool ? 50 : 5,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    auth: { user, pass }
+  } as any);
+}
+
 function getTransporter(): Transporter {
-  const host = env.SMTP_HOST.trim();
-  const port = env.SMTP_PORT;
-  const user = env.SMTP_USER.trim();
-  const pass = env.SMTP_PASS.trim();
-  const secure = env.SMTP_SECURE.toLowerCase() !== 'false' && port === 465;
-  const key = `${host}|${port}|${secure}|${user}|${pass.length}`;
+  const cfg = getResolvedSmtpConfig();
+  const key = `${cfg.host}|${cfg.port}|${cfg.secure}|${cfg.user}|${cfg.pass.length}`;
 
   if (cachedTransporter && cachedConfigKey === key) {
     return cachedTransporter;
@@ -108,18 +144,7 @@ function getTransporter(): Transporter {
     }
   }
 
-  cachedTransporter = nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    pool: true,
-    maxConnections: 3,
-    maxMessages: 50,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-    auth: { user, pass }
-  });
+  cachedTransporter = buildTransport(cfg.host, cfg.port, cfg.secure, cfg.user, cfg.pass, true);
   cachedConfigKey = key;
   return cachedTransporter;
 }
@@ -128,7 +153,21 @@ function isTransientSmtpError(err: any): boolean {
   const code = String(err?.code || '').toUpperCase();
   const responseCode = Number(err?.responseCode || 0);
   if (responseCode >= 400 && responseCode < 500) return true;
-  return ['ETIMEDOUT', 'ECONNRESET', 'ECONNECTION', 'ESOCKET', 'EPIPE'].includes(code);
+  return ['ETIMEDOUT', 'ECONNRESET', 'ECONNECTION', 'ESOCKET', 'EPIPE', 'EHOSTUNREACH'].includes(code);
+}
+
+function formatSmtpError(err: any, cfg: ReturnType<typeof getResolvedSmtpConfig>): string {
+  const raw = String(err?.message || err || 'SMTP send failed');
+  const code = String(err?.code || '').toUpperCase();
+  const responseCode = Number(err?.responseCode || 0);
+
+  if (code === 'EAUTH' || responseCode === 535 || /username and password not accepted|invalid login/i.test(raw)) {
+    return `Gmail rejected login (${raw}). Make sure 2-Step Verification is ON for ${cfg.user} and SMTP_PASS is a valid 16-character Gmail App Password (not your regular Gmail password).`;
+  }
+  if (/ETIMEDOUT|ECONNECTION|ESOCKET|EHOSTUNREACH/i.test(code) || /timeout|greeting never received/i.test(raw)) {
+    return `Could not reach ${cfg.host}:${cfg.port} (${raw}).`;
+  }
+  return raw;
 }
 
 async function sendWithRetry(
@@ -136,34 +175,73 @@ async function sendWithRetry(
   mailOptions: SendMailOptions,
   label: string
 ) {
+  const cfg = getResolvedSmtpConfig();
   try {
-    return await transporter.sendMail(mailOptions);
+    const info = await transporter.sendMail(mailOptions);
+    lastSmtpError = null;
+    lastSmtpSuccessAt = new Date().toISOString();
+    return info;
   } catch (err: any) {
-    if (!isTransientSmtpError(err)) throw err;
+    if (!isTransientSmtpError(err)) {
+      lastSmtpError = formatSmtpError(err, cfg);
+      throw err;
+    }
     console.warn(`[EmailService] Transient SMTP error on ${label} (${err?.code || err?.responseCode}); retrying once...`);
     await new Promise((r) => setTimeout(r, 800));
-    return await transporter.sendMail(mailOptions);
+    try {
+      const info = await transporter.sendMail(mailOptions);
+      lastSmtpError = null;
+      lastSmtpSuccessAt = new Date().toISOString();
+      return info;
+    } catch (retryErr: any) {
+      // Automatic fallback: Gmail port 465 (SMTPS) -> port 587 (STARTTLS)
+      if (cfg.isGmail && cfg.port === 465 && isTransientSmtpError(retryErr)) {
+        console.warn(`[EmailService] Port 465 failed on ${label}; trying Gmail STARTTLS port 587 fallback...`);
+        const fallbackTransport = buildTransport(cfg.host, 587, false, cfg.user, cfg.pass, false);
+        try {
+          const info = await fallbackTransport.sendMail(mailOptions);
+          lastSmtpError = null;
+          lastSmtpSuccessAt = new Date().toISOString();
+          return info;
+        } finally {
+          try {
+            fallbackTransport.close();
+          } catch {
+            // ignore
+          }
+        }
+      }
+      lastSmtpError = formatSmtpError(retryErr, cfg);
+      throw retryErr;
+    }
   }
 }
 
 export function getEmailServiceStatus() {
-  const configured = Boolean(env.SMTP_USER.trim() && env.SMTP_PASS.trim());
+  const cfg = getResolvedSmtpConfig();
+  const configured = Boolean(cfg.user && cfg.pass);
   return {
     configured,
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    sender: env.SMTP_FROM.trim() || env.SMTP_USER.trim() || null,
-    notificationEmail: env.ORDER_NOTIFICATION_EMAIL.trim() || HELIORA_SELLER.email
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    sender: cfg.from || cfg.user || null,
+    notificationEmail: cfg.notificationEmail,
+    lastError: lastSmtpError,
+    lastSuccessAt: lastSmtpSuccessAt
   };
 }
 
 export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string; to: string }> {
-  const status = getEmailServiceStatus();
-  if (!status.configured) {
+  const cfg = getResolvedSmtpConfig();
+  if (!cfg.user || !cfg.pass) {
+    const reason =
+      'SMTP_USER / SMTP_PASS are empty inside the backend container. Save them in EC2 .env and run: docker compose --env-file .env up -d --force-recreate backend';
+    lastSmtpError = reason;
     return {
       sent: false,
-      to: status.notificationEmail,
-      reason: 'SMTP_USER / SMTP_PASS are not configured in the server .env file.'
+      to: cfg.notificationEmail,
+      reason
     };
   }
   const transporter = getTransporter();
@@ -171,8 +249,8 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
     await sendWithRetry(
       transporter,
       {
-        from: env.SMTP_FROM.trim() || `"Heliora Orders" <${env.SMTP_USER.trim()}>`,
-        to: status.notificationEmail,
+        from: cfg.from,
+        to: cfg.notificationEmail,
         subject: 'Heliora Order Email Check — SMTP Connected',
         text: `This is a test confirmation from ${HELIORA_SELLER.legalName} (${formatIst(new Date().toISOString())}). Order notifications, customer confirmations (5–7 business days delivery), and GST Tax Invoice PDFs will be sent automatically.`,
         html: `
@@ -185,7 +263,7 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
               <div style="padding:22px 24px;font-size:13px;line-height:1.6;color:#2b2926;">
                 <p style="margin:0 0 12px;">Your automated order email service is active and ready.</p>
                 <ul style="margin:0 0 14px;padding-left:18px;">
-                  <li>Full customer, account, address, item &amp; payment alerts go to <strong>${escapeHtml(status.notificationEmail)}</strong>.</li>
+                  <li>Full customer, account, address, item &amp; payment alerts go to <strong>${escapeHtml(cfg.notificationEmail)}</strong>.</li>
                   <li>Customer confirmations state <strong>delivery in 5 to 7 business days</strong>.</li>
                   <li>GST Tax Invoice PDFs (GSTIN: <code>${escapeHtml(HELIORA_SELLER.gstin)}</code>) attach automatically to both emails.</li>
                 </ul>
@@ -197,11 +275,12 @@ export async function sendTestEmail(): Promise<{ sent: boolean; reason?: string;
       },
       'test-email'
     );
-    console.log(`[EmailService] Test email sent successfully to ${status.notificationEmail}`);
-    return { sent: true, to: status.notificationEmail };
+    console.log(`[EmailService] Test email sent successfully to ${cfg.notificationEmail}`);
+    return { sent: true, to: cfg.notificationEmail };
   } catch (err: any) {
-    console.error(`[EmailService] Test email failed:`, err?.message || err);
-    return { sent: false, to: status.notificationEmail, reason: err?.message || 'SMTP send failed' };
+    const reason = formatSmtpError(err, cfg);
+    console.error(`[EmailService] Test email failed:`, reason);
+    return { sent: false, to: cfg.notificationEmail, reason };
   }
 }
 
@@ -284,11 +363,10 @@ function detailRow(label: string, value: string, mono = false, highlightColor?: 
 export async function sendOrderConfirmationEmail(
   order: OrderConfirmationEmailInput
 ): Promise<OrderEmailResult> {
-  const smtpUser = env.SMTP_USER.trim();
-  const smtpPass = env.SMTP_PASS.trim();
-  const storeEmail = env.ORDER_NOTIFICATION_EMAIL.trim() || HELIORA_SELLER.email;
+  const cfg = getResolvedSmtpConfig();
+  const storeEmail = cfg.notificationEmail;
 
-  if (!smtpUser || !smtpPass) {
+  if (!cfg.user || !cfg.pass) {
     console.warn(
       `[EmailService] SMTP_USER / SMTP_PASS not configured; skipped order confirmation email for ${order.orderNumber} (target: ${storeEmail}).`
     );
@@ -297,7 +375,7 @@ export async function sendOrderConfirmationEmail(
       storeEmailSent: false,
       customerEmailSent: false,
       invoiceAttached: false,
-      reason: 'SMTP credentials not configured'
+      reason: 'SMTP credentials not configured inside backend container'
     };
   }
 
@@ -350,7 +428,7 @@ export async function sendOrderConfirmationEmail(
       ]
     : [];
 
-  const fromAddress = env.SMTP_FROM.trim() || `"Heliora" <${smtpUser}>`;
+  const fromAddress = cfg.from;
 
   // Tax summary rows shared between both emails
   const taxSummaryHtml = `
@@ -735,7 +813,7 @@ export async function sendOrderConfirmationEmail(
       `[EmailService] Store notification sent for ${order.orderNumber} to ${storeEmail} (messageId: ${storeMessageId})`
     );
   } else {
-    const msg = storeOutcome.reason?.message || 'Store email send failed';
+    const msg = formatSmtpError(storeOutcome.reason, cfg);
     errors.push(`Store email: ${msg}`);
     console.error(`[EmailService] Failed to send store email for ${order.orderNumber}:`, msg);
   }
@@ -748,7 +826,7 @@ export async function sendOrderConfirmationEmail(
         `[EmailService] Customer confirmation + invoice sent for ${order.orderNumber} to ${customerEmail} (messageId: ${customerMessageId})`
       );
     } else {
-      const msg = custOutcome.reason?.message || 'Customer email send failed';
+      const msg = formatSmtpError(custOutcome.reason, cfg);
       errors.push(`Customer email: ${msg}`);
       console.error(`[EmailService] Failed to send customer email for ${order.orderNumber}:`, msg);
     }

@@ -563,8 +563,11 @@ export const adminApi = {
     configured: boolean;
     host: string;
     port: number;
+    secure?: boolean;
     sender: string | null;
     notificationEmail: string;
+    lastError?: string | null;
+    lastSuccessAt?: string | null;
   }> => {
     const res = await client.get('/admin/email/status');
     return res.data;
