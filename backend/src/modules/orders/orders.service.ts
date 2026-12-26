@@ -273,7 +273,7 @@ export const ordersService = {
           orderNotes: payload.orderNotes || null,
           cadRenderApproved: false,
           cadRenderUrl: `https://helioraelan.in/cad-renders/${orderNumber.toLowerCase()}`,
-          estimatedCompletionDate: new Date(Date.now() + 21 * 86400000)
+          estimatedCompletionDate: new Date(Date.now() + 7 * 86400000)
         }
       });
 

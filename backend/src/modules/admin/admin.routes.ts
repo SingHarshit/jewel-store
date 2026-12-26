@@ -44,8 +44,11 @@ adminRoutes.patch('/pricing', adminPricingController.update);
 adminRoutes.get('/orders', adminOrdersController.getAll);
 adminRoutes.patch('/orders/:id/stage', adminOrdersController.updateStage);
 adminRoutes.post('/orders/:id/resend-email', adminOrdersController.resendEmail);
+adminRoutes.post('/orders/:id/resend-whatsapp', adminOrdersController.resendWhatsApp);
 adminRoutes.get('/email/status', adminOrdersController.emailStatus);
 adminRoutes.post('/email/test', adminOrdersController.sendTestEmail);
+adminRoutes.get('/whatsapp/status', adminOrdersController.whatsappStatus);
+adminRoutes.post('/whatsapp/test', adminOrdersController.sendTestWhatsApp);
 adminRoutes.post('/vault/issue', adminOrdersController.issueVaultCertificate);
 
 // Storefront CMS

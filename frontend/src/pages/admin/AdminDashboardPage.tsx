@@ -5,7 +5,7 @@ import {
   Plus, Edit3, Trash2, Copy, ToggleLeft, ToggleRight,
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
-  ChevronUp, ChevronDown, ListChecks, Mail, RefreshCw, MapPin, Phone,
+  ChevronUp, ChevronDown, ListChecks, Mail, MessageCircle, RefreshCw, MapPin, Phone,
   Shield, Truck, FlaskConical, Settings, Eye, Upload,
   BarChart3, Users, Star, CreditCard, Menu,
 } from 'lucide-react';
@@ -2143,12 +2143,28 @@ function OrderPipelineManager({
     lastError?: string | null;
     lastSuccessAt?: string | null;
   } | null>(null);
+  const [waStatus, setWaStatus] = useState<{
+    configured: boolean;
+    officialNumber: string;
+    hasTemplate: boolean;
+    templateName: string | null;
+    lastError?: string | null;
+    lastSuccessAt?: string | null;
+  } | null>(null);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [sendingWa, setSendingWa] = useState(false);
 
   const refreshEmailStatus = () => {
     adminApi
       .getEmailStatus()
       .then((s) => setEmailStatus(s))
+      .catch(() => {});
+  };
+
+  const refreshWaStatus = () => {
+    adminApi
+      .getWhatsAppStatus()
+      .then((s) => setWaStatus(s))
       .catch(() => {});
   };
 
@@ -2160,6 +2176,7 @@ function OrderPipelineManager({
 
   useEffect(() => {
     refreshEmailStatus();
+    refreshWaStatus();
   }, []);
 
   const order = orders.find((o) => o.id === selectedOrder) ?? null;
@@ -2208,6 +2225,49 @@ function OrderPipelineManager({
     } finally {
       setSendingEmail(false);
     }
+  };
+
+  const handleResendOrderWhatsApp = async () => {
+    if (!order) return;
+    setSendingWa(true);
+    setActionError(null);
+    try {
+      const res = await adminApi.resendOrderWhatsApp(order.id);
+      if (res.sent) {
+        showStatus(`✓ WhatsApp confirmation sent to ${res.to || 'customer'}`);
+      } else if (res.notOnWhatsApp) {
+        showStatus(`ℹ ${res.reason || 'Number not registered on WhatsApp — skipped.'}`);
+      } else {
+        setActionError(res.reason || 'Could not send WhatsApp confirmation.');
+      }
+    } catch (err) {
+      setActionError(extractErrorMsg(err, 'Could not send WhatsApp message. Check Meta Cloud API vars in EC2 .env.'));
+    } finally {
+      setSendingWa(false);
+      refreshWaStatus();
+    }
+  };
+
+  const buildCustomerWhatsAppHref = (o: Order) => {
+    const a = (o.shippingAddress ?? {}) as Record<string, any>;
+    const raw = String(a.phone || '').replace(/\D/g, '');
+    const digits = raw.length === 10 && /^[6-9]/.test(raw) ? `91${raw}` : raw.length === 11 && raw.startsWith('0') ? `91${raw.slice(1)}` : raw;
+    if (digits.length < 10) return null;
+    const name = a.fullName || a.name || 'Customer';
+    const itemsText = (o.items || []).map((i: any) => `• ${i.productName || i.sku} x${i.quantity || 1}`).join('\n');
+    const msg = [
+      `Hello ${name}!`,
+      '',
+      `Your Heliora order *${o.orderNumber}* is confirmed (Total: ₹${Number(o.totalUSD ?? o.totalAmount ?? 0).toLocaleString('en-IN')}).`,
+      itemsText ? `\nItems:\n${itemsText}` : '',
+      '',
+      'Estimated Delivery: *5 to 7 business days*.',
+      'Your GST Tax Invoice has been sent to your email.',
+      '',
+      'Track order: https://helioraelan.in/account?tab=orders',
+      '— Team Heliora'
+    ].filter((line) => line !== undefined).join('\n');
+    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
   };
 
   const handleSetStage = async (stage: OrderStage) => {
@@ -2329,6 +2389,38 @@ function OrderPipelineManager({
         </div>
       )}
 
+      {/* WhatsApp Status Banner */}
+      {waStatus && (
+        <div
+          className="mb-5 p-3.5 flex flex-col gap-1"
+          style={{
+            backgroundColor: waStatus.configured ? 'rgba(45,138,90,0.10)' : 'rgba(197,168,128,0.08)',
+            border: `1px solid ${waStatus.configured ? ADMIN_SUCCESS : ADMIN_BORDER}`,
+            fontSize: '0.66rem',
+            color: '#F3F1EC',
+          }}
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <MessageCircle size={14} style={{ color: waStatus.configured ? ADMIN_SUCCESS : ADMIN_CHAMPAGNE, flexShrink: 0 }} />
+            {waStatus.configured ? (
+              <span>
+                WhatsApp Cloud API active from <strong style={{ color: ADMIN_CHAMPAGNE }}>{waStatus.officialNumber}</strong>
+                {waStatus.hasTemplate ? ` (template: ${waStatus.templateName})` : ' (direct text mode)'}
+              </span>
+            ) : (
+              <span>
+                <strong>WhatsApp Cloud API pending setup</strong> ({waStatus.officialNumber}) — add <code style={{ color: ADMIN_CHAMPAGNE }}>WHATSAPP_ACCESS_TOKEN</code>, <code style={{ color: ADMIN_CHAMPAGNE }}>WHATSAPP_PHONE_NUMBER_ID</code> &amp; <code style={{ color: ADMIN_CHAMPAGNE }}>WHATSAPP_TEMPLATE_NAME</code> to EC2 <code style={{ color: ADMIN_CHAMPAGNE }}>.env</code> for automatic sends. Meanwhile, use the 1-click <strong>WhatsApp Chat</strong> button on any order below.
+              </span>
+            )}
+          </div>
+          {waStatus.lastError && (
+            <div style={{ color: '#FFB4C0', fontSize: '0.64rem', paddingLeft: 22 }}>
+              Last WhatsApp error: {waStatus.lastError}
+            </div>
+          )}
+        </div>
+      )}
+
       {actionError && (
         <div
           className="mb-5 p-3.5 flex items-center justify-between gap-3"
@@ -2425,6 +2517,28 @@ function OrderPipelineManager({
                     >
                       <Mail size={11} /> Resend Order Email
                     </button>
+                    {waStatus?.configured && (
+                      <button
+                        onClick={handleResendOrderWhatsApp}
+                        disabled={sendingWa}
+                        style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem', borderColor: ADMIN_SUCCESS, color: ADMIN_SUCCESS }}
+                      >
+                        <MessageCircle size={11} /> {sendingWa ? 'Sending...' : 'Resend WhatsApp'}
+                      </button>
+                    )}
+                    {(() => {
+                      const waHref = buildCustomerWhatsAppHref(order);
+                      return waHref ? (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem', borderColor: '#25D366', color: '#25D366', textDecoration: 'none' }}
+                        >
+                          <MessageCircle size={11} /> WhatsApp Chat
+                        </a>
+                      ) : null;
+                    })()}
                     <StagePill stage={(String(order.currentStage || 'specs_locked').toLowerCase() as OrderStage)} large />
                   </div>
                 </div>

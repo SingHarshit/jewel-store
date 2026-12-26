@@ -583,6 +583,41 @@ export const adminApi = {
     return res.data;
   },
 
+  /** POST /api/v1/admin/orders/:id/resend-whatsapp */
+  resendOrderWhatsApp: async (
+    orderId: string
+  ): Promise<{
+    sent: boolean;
+    configured?: boolean;
+    notOnWhatsApp?: boolean;
+    to?: string | null;
+    reason?: string;
+  }> => {
+    const res = await client.post(`/admin/orders/${orderId}/resend-whatsapp`);
+    return res.data;
+  },
+
+  /** GET /api/v1/admin/whatsapp/status */
+  getWhatsAppStatus: async (): Promise<{
+    configured: boolean;
+    officialNumber: string;
+    hasTemplate: boolean;
+    templateName: string | null;
+    lastError?: string | null;
+    lastSuccessAt?: string | null;
+  }> => {
+    const res = await client.get('/admin/whatsapp/status');
+    return res.data;
+  },
+
+  /** POST /api/v1/admin/whatsapp/test */
+  sendTestWhatsApp: async (
+    phone: string
+  ): Promise<{ sent: boolean; to?: string | null; reason?: string }> => {
+    const res = await client.post('/admin/whatsapp/test', { phone });
+    return res.data;
+  },
+
   /** POST /api/v1/admin/vault/issue */
   issueCertificate: (orderId: string): Promise<VaultItem> =>
     withFallback(

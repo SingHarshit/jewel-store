@@ -4,6 +4,7 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { sendOrderConfirmationEmail } from '../../utils/emailService.js';
+import { sendOrderWhatsAppConfirmation, type WhatsAppSendResult } from '../../utils/whatsappService.js';
 import { OrderStatus, PaymentStatus, OrderStage } from '@prisma/client';
 import { build8StageTimeline } from './orders.service.js';
 
@@ -258,10 +259,12 @@ export const paymentService = {
       }
     });
 
-    // Send automatic order confirmation email to store inbox (never blocks payment capture)
+    // Send automatic order confirmation email & WhatsApp (never blocks payment capture)
     let emailNotification: { sent: boolean; reason?: string } = { sent: false };
-    try {
-      emailNotification = await sendOrderConfirmationEmail({
+    let whatsappNotification: WhatsAppSendResult = { sent: false };
+
+    const [emailOutcome, waOutcome] = await Promise.allSettled([
+      sendOrderConfirmationEmail({
         orderId: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,
         placedAt: updatedOrder.createdAt.toISOString(),
@@ -289,16 +292,42 @@ export const paymentService = {
           : null,
         shippingAddress: (updatedOrder.shippingAddress as Record<string, any>) ?? {},
         items
-      });
-    } catch (err: any) {
-      console.error('[EmailService] Unexpected error sending order confirmation:', err?.message || err);
-      emailNotification = { sent: false, reason: err?.message || 'Unexpected email error' };
+      }),
+      sendOrderWhatsAppConfirmation({
+        orderNumber: updatedOrder.orderNumber,
+        currency: updatedOrder.currency,
+        totalAmount: Number(updatedOrder.totalAmount),
+        razorpayPaymentId: updatedOrder.razorpayPaymentId,
+        customer: order.user
+          ? {
+              firstName: order.user.firstName,
+              lastName: order.user.lastName
+            }
+          : null,
+        shippingAddress: (updatedOrder.shippingAddress as Record<string, any>) ?? {},
+        items
+      })
+    ]);
+
+    if (emailOutcome.status === 'fulfilled') {
+      emailNotification = emailOutcome.value;
+    } else {
+      console.error('[EmailService] Unexpected error sending order confirmation:', emailOutcome.reason?.message || emailOutcome.reason);
+      emailNotification = { sent: false, reason: emailOutcome.reason?.message || 'Unexpected email error' };
+    }
+
+    if (waOutcome.status === 'fulfilled') {
+      whatsappNotification = waOutcome.value;
+    } else {
+      console.error('[WhatsAppService] Unexpected error sending WhatsApp confirmation:', waOutcome.reason?.message || waOutcome.reason);
+      whatsappNotification = { sent: false, reason: waOutcome.reason?.message || 'Unexpected WhatsApp error' };
     }
 
     return {
       success: true,
       message: 'Payment verified and captured. Order confirmed.',
       emailNotification,
+      whatsappNotification,
       order: {
         id: updatedOrder.id,
         orderNumber: updatedOrder.orderNumber,

@@ -12,6 +12,11 @@ import {
 } from '../catalog/category.utils.js';
 import { build8StageTimeline } from '../orders/orders.service.js';
 import { getEmailServiceStatus, sendOrderConfirmationEmail, sendTestEmail } from '../../utils/emailService.js';
+import {
+  getWhatsAppServiceStatus,
+  sendOrderWhatsAppConfirmation,
+  sendTestWhatsApp
+} from '../../utils/whatsappService.js';
 
 function serializeAdminOrder(order: any) {
   return {
@@ -704,6 +709,37 @@ export const adminService = {
 
   sendAdminTestEmail() {
     return sendTestEmail();
+  },
+
+  async resendOrderWhatsApp(orderId: string) {
+    const order = await prisma.order.findFirst({
+      where: { OR: [{ id: orderId }, { orderNumber: orderId }] },
+      include: { user: true }
+    });
+    if (!order) throw new ApiError(404, 'Order not found');
+
+    return sendOrderWhatsAppConfirmation({
+      orderNumber: order.orderNumber,
+      currency: order.currency,
+      totalAmount: Number(order.totalAmount),
+      razorpayPaymentId: order.razorpayPaymentId,
+      customer: order.user
+        ? {
+            firstName: order.user.firstName,
+            lastName: order.user.lastName
+          }
+        : null,
+      shippingAddress: (order.shippingAddress as Record<string, any>) ?? {},
+      items: Array.isArray(order.items) ? (order.items as any[]) : []
+    });
+  },
+
+  getWhatsAppStatus() {
+    return getWhatsAppServiceStatus();
+  },
+
+  sendAdminTestWhatsApp(phone: string) {
+    return sendTestWhatsApp(phone);
   },
 
   // ── Vault Certificate Issuer ───────────────────────────────

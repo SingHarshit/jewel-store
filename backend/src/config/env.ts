@@ -21,7 +21,13 @@ const schema = z.object({
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().optional().default(''),
-  ORDER_NOTIFICATION_EMAIL: z.string().email().optional().default('Helioraelan.pvt.ltd@gmail.com')
+  ORDER_NOTIFICATION_EMAIL: z.string().email().optional().default('Helioraelan.pvt.ltd@gmail.com'),
+  WHATSAPP_OFFICIAL_NUMBER: z.string().optional().default('917878894597'),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
+  WHATSAPP_API_VERSION: z.string().optional().default('v21.0'),
+  WHATSAPP_TEMPLATE_NAME: z.string().optional().default(''),
+  WHATSAPP_TEMPLATE_LANG: z.string().optional().default('en')
 });
 
 export const env = schema.parse(process.env);
