@@ -60,12 +60,8 @@ else
 fi
 
 # 4. Deploy updated containers (leaving Postgres & Redis untouched)
-echo "🔄 Recreating backend and frontend containers with latest .env..."
-if [ -f .env ]; then
-  docker compose --env-file .env up -d --force-recreate backend frontend
-else
-  docker compose up -d --force-recreate backend frontend
-fi
+echo "🔄 Recreating backend and frontend containers..."
+docker compose up -d backend frontend
 
 # 5. Post-deployment health check verification
 echo "⏳ Verifying application health..."
