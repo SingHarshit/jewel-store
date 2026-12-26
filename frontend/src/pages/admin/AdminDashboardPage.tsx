@@ -2195,8 +2195,8 @@ function OrderPipelineManager({
     try {
       const res = await adminApi.resendOrderEmail(order.id);
       const parts: string[] = [];
-      if (res.storeEmailSent) parts.push(`store (${emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com'})`);
-      if (res.customerEmailSent) parts.push('customer');
+      if (res.storeEmailSent) parts.push(`store (${res.storeRecipient || emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com'})`);
+      if (res.customerEmailSent) parts.push(`customer (${res.customerRecipient || 'buyer'})`);
       const targetText = parts.length > 0 ? parts.join(' & ') : (emailStatus?.notificationEmail || 'Helioraelan.pvt.ltd@gmail.com');
       const invoiceText = res.invoiceAttached ? ' with PDF invoice' : '';
       showStatus(`✓ Order confirmation sent to ${targetText}${invoiceText}`);

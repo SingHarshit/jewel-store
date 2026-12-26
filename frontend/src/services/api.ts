@@ -545,6 +545,8 @@ export const adminApi = {
     sent: boolean;
     storeEmailSent?: boolean;
     customerEmailSent?: boolean;
+    storeRecipient?: string;
+    customerRecipient?: string | null;
     invoiceAttached?: boolean;
     reason?: string;
   }> => {
@@ -552,6 +554,8 @@ export const adminApi = {
       sent: boolean;
       storeEmailSent?: boolean;
       customerEmailSent?: boolean;
+      storeRecipient?: string;
+      customerRecipient?: string | null;
       invoiceAttached?: boolean;
       reason?: string;
     }>(`/admin/orders/${orderId}/resend-email`);

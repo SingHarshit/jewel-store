@@ -78,6 +78,8 @@ export interface OrderEmailResult {
   sent: boolean;
   storeEmailSent?: boolean;
   customerEmailSent?: boolean;
+  storeRecipient?: string;
+  customerRecipient?: string | null;
   invoiceAttached?: boolean;
   storeMessageId?: string;
   customerMessageId?: string;
@@ -389,9 +391,19 @@ export async function sendOrderConfirmationEmail(
     .trim();
   const shippingName = String(addr.fullName || addr.name || '').trim();
   const customerName = shippingName || accountFullName || 'Valued Customer';
-  const accountEmail = String(order.customer?.email || '').trim();
-  const shippingEmail = String(addr.email || '').trim();
-  const customerEmail = shippingEmail || accountEmail;
+  const accountEmail = cleanEnvValue(String(order.customer?.email || ''));
+  const shippingEmail = cleanEnvValue(String(addr.email || ''));
+  const customerEmail =
+    (shippingEmail && isValidEmail(shippingEmail) ? shippingEmail : '') ||
+    (accountEmail && isValidEmail(accountEmail) ? accountEmail : '');
+  const secondaryCustomerEmail =
+    shippingEmail &&
+    accountEmail &&
+    isValidEmail(shippingEmail) &&
+    isValidEmail(accountEmail) &&
+    shippingEmail.toLowerCase() !== accountEmail.toLowerCase()
+      ? accountEmail
+      : undefined;
   const customerPhone = String(addr.phone || '').trim() || 'Not provided';
   const street = String(addr.street || addr.line1 || '').trim();
   const city = String(addr.city || '').trim();
@@ -752,32 +764,48 @@ export async function sendOrderConfirmationEmail(
     .filter((line) => line !== undefined)
     .join('\n');
 
-  // ── 3. Send both emails in parallel using pooled transporter ──
-  const shouldSendCustomer =
-    Boolean(customerEmail) &&
-    isValidEmail(customerEmail) &&
-    customerEmail.toLowerCase() !== storeEmail.toLowerCase();
+  // ── 3. Send BOTH emails reliably on the warmed pooled connection ──
+  // Always send the Customer Confirmation + 5–7 Day Delivery + GST Invoice PDF
+  // even when a test order uses the same email as the store inbox (they are distinct emails).
+  let storeEmailSent = false;
+  let customerEmailSent = false;
+  let storeMessageId: string | undefined;
+  let customerMessageId: string | undefined;
+  const errors: string[] = [];
 
-  const storePromise = sendWithRetry(
-    transporter,
-    {
-      from: fromAddress,
-      to: storeEmail,
-      replyTo: isValidEmail(customerEmail) ? customerEmail : undefined,
-      subject: `New Order Confirmed: ${order.orderNumber} (${formattedTotal}) — ${customerName}`,
-      text: storeText,
-      html: storeHtml,
-      attachments
-    },
-    `store:${order.orderNumber}`
-  );
+  try {
+    const storeInfo = await sendWithRetry(
+      transporter,
+      {
+        from: fromAddress,
+        to: storeEmail,
+        replyTo: customerEmail || undefined,
+        subject: `New Order Confirmed: ${order.orderNumber} (${formattedTotal}) — ${customerName}`,
+        text: storeText,
+        html: storeHtml,
+        attachments
+      },
+      `store:${order.orderNumber}`
+    );
+    storeEmailSent = true;
+    storeMessageId = storeInfo?.messageId;
+    console.log(
+      `[EmailService] Store notification sent for ${order.orderNumber} to ${storeEmail} (messageId: ${storeMessageId})`
+    );
+  } catch (err: any) {
+    const msg = formatSmtpError(err, cfg);
+    errors.push(`Store email (${storeEmail}): ${msg}`);
+    console.error(`[EmailService] Failed to send store email for ${order.orderNumber} to ${storeEmail}:`, msg);
+  }
 
-  const customerPromise = shouldSendCustomer
-    ? sendWithRetry(
+  if (customerEmail) {
+    try {
+      const custInfo = await sendWithRetry(
         transporter,
         {
           from: fromAddress,
           to: customerEmail,
+          cc: secondaryCustomerEmail,
           replyTo: storeEmail,
           subject: `Order Confirmed: ${order.orderNumber} — Delivery in 5 to 7 Days | Heliora`,
           text: customerText,
@@ -785,63 +813,34 @@ export async function sendOrderConfirmationEmail(
           attachments
         },
         `customer:${order.orderNumber}`
-      )
-    : null;
-
-  let storeEmailSent = false;
-  let customerEmailSent = false;
-  let storeMessageId: string | undefined;
-  let customerMessageId: string | undefined;
-  const errors: string[] = [];
-
-  let storeOutcome: PromiseSettledResult<any>;
-  let custOutcome: PromiseSettledResult<any> | null = null;
-
-  if (customerPromise) {
-    const [sOut, cOut] = await Promise.allSettled([storePromise, customerPromise]);
-    storeOutcome = sOut;
-    custOutcome = cOut;
-  } else {
-    const [sOut] = await Promise.allSettled([storePromise]);
-    storeOutcome = sOut;
-  }
-
-  if (storeOutcome.status === 'fulfilled') {
-    storeEmailSent = true;
-    storeMessageId = storeOutcome.value?.messageId;
-    console.log(
-      `[EmailService] Store notification sent for ${order.orderNumber} to ${storeEmail} (messageId: ${storeMessageId})`
-    );
-  } else {
-    const msg = formatSmtpError(storeOutcome.reason, cfg);
-    errors.push(`Store email: ${msg}`);
-    console.error(`[EmailService] Failed to send store email for ${order.orderNumber}:`, msg);
-  }
-
-  if (custOutcome) {
-    if (custOutcome.status === 'fulfilled') {
-      customerEmailSent = true;
-      customerMessageId = custOutcome.value?.messageId;
-      console.log(
-        `[EmailService] Customer confirmation + invoice sent for ${order.orderNumber} to ${customerEmail} (messageId: ${customerMessageId})`
       );
-    } else {
-      const msg = formatSmtpError(custOutcome.reason, cfg);
-      errors.push(`Customer email: ${msg}`);
-      console.error(`[EmailService] Failed to send customer email for ${order.orderNumber}:`, msg);
+      customerEmailSent = true;
+      customerMessageId = custInfo?.messageId;
+      console.log(
+        `[EmailService] Customer confirmation + invoice sent for ${order.orderNumber} to ${customerEmail}${secondaryCustomerEmail ? ` (cc: ${secondaryCustomerEmail})` : ''} (messageId: ${customerMessageId})`
+      );
+    } catch (err: any) {
+      const msg = formatSmtpError(err, cfg);
+      errors.push(`Customer email (${customerEmail}): ${msg}`);
+      console.error(`[EmailService] Failed to send customer email for ${order.orderNumber} to ${customerEmail}:`, msg);
     }
-  } else if (customerEmail && customerEmail.toLowerCase() === storeEmail.toLowerCase()) {
-    customerEmailSent = storeEmailSent;
-    customerMessageId = storeMessageId;
-  } else if (customerEmail && !isValidEmail(customerEmail)) {
-    errors.push(`Invalid customer email skipped: ${customerEmail}`);
-    console.warn(`[EmailService] Skipped invalid customer email for ${order.orderNumber}: ${customerEmail}`);
+  } else {
+    const rawEmails = [shippingEmail, accountEmail].filter(Boolean).join(', ') || 'none';
+    const msg = `No valid customer email found on order (raw: ${rawEmails})`;
+    errors.push(msg);
+    console.warn(`[EmailService] ${msg} for ${order.orderNumber}`);
   }
+
+  console.log(
+    `[EmailService] Summary ${order.orderNumber}: store=${storeEmailSent ? storeEmail : 'FAILED'} | customer=${customerEmailSent ? customerEmail : 'FAILED'} | invoice=${invoiceBuffer ? 'ATTACHED' : 'MISSING'}`
+  );
 
   return {
     sent: storeEmailSent || customerEmailSent,
     storeEmailSent,
     customerEmailSent,
+    storeRecipient: storeEmail,
+    customerRecipient: customerEmail || null,
     invoiceAttached: Boolean(invoiceBuffer),
     ...(storeMessageId ? { storeMessageId } : {}),
     ...(customerMessageId ? { customerMessageId } : {}),
