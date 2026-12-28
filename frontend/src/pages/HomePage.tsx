@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { PRESS_QUOTES } from '../data/mockCatalog';
 import { getPrimaryProductImage, resolveImageUrl } from '../utils/productImages';
 import ProductImage from '../components/common/ProductImage';
 import PriceDisplay, { getDiscountInfo } from '../components/common/PriceDisplay';
@@ -23,6 +22,47 @@ interface HeroSlide {
 }
 
 const HERO_SLIDE_INTERVAL_MS = 3800;
+
+const CRAFT_HIGHLIGHTS = [
+  'Handmade Clothing',
+  'Crochet & Soft Toys',
+  'Beaded Bracelets',
+  'Ornaments & Jewelry',
+  'Woven Bags & Decor',
+  'Festive & Fancy Gifts',
+  'Small-Batch Crafted in Jaipur',
+  '5–7 Day Delivery Across India',
+];
+
+const CRAFT_PILLARS = [
+  {
+    index: '01',
+    tag: 'Wearables & Soft Craft',
+    title: 'Clothing & Crochet',
+    description:
+      'Breathable handmade apparel, cozy crochet decor, soft toys, and everyday woven accessories made slowly in small runs.',
+    tone: '#F4EAE0',
+    accent: '#B86B4B',
+  },
+  {
+    index: '02',
+    tag: 'Everyday Adornments',
+    title: 'Beads, Bracelets & Jewelry',
+    description:
+      'Stretch crystal bracelets, hand-strung beadwork, statement ornaments, and fancy jewelry designed for easy daily styling.',
+    tone: '#F0ECE3',
+    accent: '#9A7240',
+  },
+  {
+    index: '03',
+    tag: 'Packed with Care',
+    title: 'Thoughtful Gifting',
+    description:
+      'Birthday hampers, festive keepsakes, and custom color orders packed safely in Jaipur and shipped across India in 5–7 business days.',
+    tone: '#EAEFE9',
+    accent: '#4F6D5A',
+  },
+];
 
 // ─── Standards tabs ───────────────────────────────────────────
 const STANDARDS = [
@@ -64,8 +104,8 @@ export default function HomePage() {
   const [heroMediaFailed, setHeroMediaFailed] = useState<string | null>(null);
   const { currency, categories, catalog, cmsSettings } = useJewelryStore();
 
-  const heroHeadline = cmsSettings.heroHeadline?.trim() || 'Helioraelan';
-  const heroSubheadline = cmsSettings.heroSubheadline?.trim() || 'Made with Art, Worn with Grace.';
+  const heroHeadline = cmsSettings.heroHeadline?.trim() || 'Made by Hand,\nMade for You.';
+  const heroSubheadline = cmsSettings.heroSubheadline?.trim() || 'Clothing, Crochet, Jewelry & Fancy Finds';
   const heroMediaUrl = resolveImageUrl(cmsSettings.heroMediaUrl);
   const isHeroVideo = /\.(mp4|webm|ogg)(\?.*)?$/i.test(heroMediaUrl);
   const showCustomHeroMedia = Boolean(heroMediaUrl) && heroMediaFailed !== heroMediaUrl;
@@ -203,26 +243,26 @@ export default function HomePage() {
           {/* Left — copy */}
           <div className="min-w-0 w-full">
             <p className="section-label mb-4 sm:mb-6" style={{ color: 'var(--color-champagne)' }}>
-              Heliora · Handmade Marketplace
+              Jaipur &middot; Handmade &amp; Fancy Store
             </p>
             <h1
-              className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl leading-[1.0] mb-3 sm:mb-4 whitespace-pre-line break-words"
-              style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300, letterSpacing: '-0.03em' }}
+              className="text-4xl sm:text-6xl md:text-7xl lg:text-[4.8rem] leading-[1.02] mb-3 sm:mb-4 whitespace-pre-line break-words"
+              style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 500, letterSpacing: '-0.02em' }}
             >
               {heroHeadline}
             </h1>
             <p
-              className="text-lg sm:text-xl md:text-2xl italic mb-4 sm:mb-6"
-              style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 300 }}
+              className="text-lg sm:text-xl md:text-2xl italic mb-4 sm:mb-5"
+              style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 400 }}
             >
               {heroSubheadline}
             </p>
             <p
-              className="text-sm sm:text-base md:text-lg mb-7 sm:mb-10 max-w-md leading-relaxed"
-              style={{ color: 'rgba(243,241,236,0.65)', fontFamily: 'var(--font-sans)', fontWeight: 300 }}
+              className="text-sm sm:text-base mb-6 sm:mb-9 max-w-md leading-relaxed"
+              style={{ color: 'rgba(243,237,227,0.72)', fontFamily: 'var(--font-sans)', fontWeight: 400 }}
             >
-              Unique handmade finds crafted with care — from crochet decor and woven bags
-              to thoughtful gifts made in small batches just for you.
+              Handmade clothing, crochet decor, beaded bracelets, ornaments, jewelry, and
+              fancy gifts &mdash; crafted in small batches and delivered across India in 5&ndash;7 days.
             </p>
             <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4">
               <Link
@@ -242,11 +282,11 @@ export default function HomePage() {
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-3 gap-4 sm:flex sm:gap-10 mt-9 sm:mt-14">
-              {[['100%', 'Handmade goods'], ['Small', 'Batch quality'], ['Safe', 'Insured delivery']].map(([val, label]) => (
+            <div className="grid grid-cols-3 gap-4 sm:flex sm:gap-10 mt-9 sm:mt-12 pt-6 border-t" style={{ borderColor: 'rgba(243,237,227,0.12)' }}>
+              {[['5–7 Days', 'Pan-India delivery'], ['Small Batch', 'Handmade quality'], ['GST Invoice', 'Official billing']].map(([val, label]) => (
                 <div key={label}>
-                  <p className="text-2xl sm:text-[2rem]" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 300 }}>{val}</p>
-                  <p className="text-[0.55rem] sm:text-[0.62rem] tracking-[0.06em] sm:tracking-[0.1em] uppercase mt-0.5" style={{ color: 'rgba(243,241,236,0.45)', fontFamily: 'var(--font-mono)' }}>{label}</p>
+                  <p className="text-lg sm:text-2xl leading-tight" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-champagne)', fontWeight: 500 }}>{val}</p>
+                  <p className="text-[0.56rem] sm:text-[0.64rem] tracking-[0.06em] uppercase mt-1" style={{ color: 'rgba(243,237,227,0.5)', fontFamily: 'var(--font-sans)' }}>{label}</p>
                 </div>
               ))}
             </div>
@@ -806,10 +846,10 @@ export default function HomePage() {
               {activeStandard === 0 && (
                 <Link
                   to="/bespoke"
-                  className="inline-flex items-center gap-2 mt-8 text-[0.7rem] tracking-widest uppercase font-mono transition-colors"
+                  className="inline-flex items-center gap-2 mt-8 text-[0.72rem] tracking-widest uppercase font-semibold transition-opacity hover:opacity-80"
                   style={{ color: 'var(--color-champagne)' }}
                 >
-                  Commission a Bespoke Piece <ArrowRight size={12} />
+                  Request a Custom Order <ArrowRight size={12} />
                 </Link>
               )}
             </div>
@@ -818,33 +858,82 @@ export default function HomePage() {
       </section>
 
       {/* ────────────────────────────────────────────────── */}
-      {/* PRESS TICKER                                       */}
+      {/* WHAT WE CRAFT — Multi-Category Editorial Band      */}
       {/* ────────────────────────────────────────────────── */}
       <section
-        className="py-14 overflow-hidden border-b"
-        style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
+        className="py-14 sm:py-20 px-4 md:px-8 border-b"
+        style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
       >
-        <p className="section-label text-center mb-8">As Seen In</p>
+        <div className="max-w-screen-xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8 sm:mb-12">
+            <div>
+              <p className="section-label mb-2" style={{ color: 'var(--color-clay)' }}>More Than One Craft</p>
+              <h2 className="text-2xl sm:text-[2.6rem] leading-tight" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 500 }}>
+                A Curated House of Handmade Goods
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm max-w-sm leading-relaxed" style={{ color: 'var(--color-stone)' }}>
+              From everyday outfits and crochet companions to beaded bracelets, festive ornaments, and gift boxes.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+            {CRAFT_PILLARS.map((pillar) => (
+              <div
+                key={pillar.index}
+                className="rounded-xl p-6 sm:p-8 border flex flex-col justify-between transition-transform duration-300 hover:-translate-y-0.5"
+                style={{ backgroundColor: pillar.tone, borderColor: 'var(--color-hairline)' }}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-5">
+                    <span className="text-[0.62rem] font-semibold uppercase tracking-[0.14em]" style={{ color: pillar.accent }}>
+                      {pillar.tag}
+                    </span>
+                    <span className="text-xl italic" style={{ fontFamily: 'var(--font-serif)', color: pillar.accent }}>
+                      {pillar.index}
+                    </span>
+                  </div>
+                  <h3 className="text-2xl sm:text-[1.75rem] mb-2.5 leading-snug" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 500 }}>
+                    {pillar.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--color-stone)' }}>
+                    {pillar.description}
+                  </p>
+                </div>
+                <Link
+                  to="/collections/all"
+                  className="inline-flex items-center gap-1.5 mt-6 text-[0.68rem] uppercase tracking-[0.12em] font-semibold hover:opacity-70 transition-opacity"
+                  style={{ color: 'var(--color-espresso)' }}
+                >
+                  Browse Collection <ArrowRight size={12} />
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ────────────────────────────────────────────────── */}
+      {/* AUTHENTIC CRAFT MARQUEE (replaces fake press)      */}
+      {/* ────────────────────────────────────────────────── */}
+      <section
+        className="py-5 sm:py-6 overflow-hidden border-b"
+        style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
+        aria-label="What Heliora offers"
+      >
         <div className="overflow-hidden">
           <div className="ticker-track">
-            {[...PRESS_QUOTES, ...PRESS_QUOTES].map((quote, i) => (
+            {[...CRAFT_HIGHLIGHTS, ...CRAFT_HIGHLIGHTS].map((label, i) => (
               <div
                 key={i}
-                className="flex-shrink-0 px-10 py-2 flex items-center gap-8"
+                className="flex-shrink-0 px-6 sm:px-8 flex items-center gap-6 sm:gap-8"
               >
                 <span
-                  className="text-[0.65rem] tracking-[0.2em] uppercase"
-                  style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-champagne)', whiteSpace: 'nowrap' }}
+                  className="text-sm sm:text-base italic whitespace-nowrap"
+                  style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 500 }}
                 >
-                  {quote.publication}
+                  {label}
                 </span>
-                <span
-                  className="max-w-xs text-sm italic"
-                  style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-stone)', whiteSpace: 'nowrap' }}
-                >
-                  "{quote.quote.slice(0, 60)}..."
-                </span>
-                <span style={{ color: 'var(--color-hairline)' }}>·</span>
+                <span className="text-xs" style={{ color: 'var(--color-clay)' }}>&#10022;</span>
               </div>
             ))}
           </div>
@@ -854,21 +943,30 @@ export default function HomePage() {
       {/* ────────────────────────────────────────────────── */}
       {/* CTA BAND                                          */}
       {/* ────────────────────────────────────────────────── */}
-      <section className="py-24 px-4 text-center" style={{ backgroundColor: 'var(--color-alabaster)' }}>
-        <p className="section-label mb-4">Explore Heliora</p>
-        <h2 className="mb-6" style={{ fontFamily: 'var(--font-serif)', fontSize: '3.5rem', color: 'var(--color-espresso)', fontWeight: 300 }}>
-          What catches your eye?
+      <section className="py-16 sm:py-24 px-4 text-center" style={{ backgroundColor: 'var(--color-alabaster)' }}>
+        <p className="section-label mb-3 sm:mb-4" style={{ color: 'var(--color-clay)' }}>Explore Heliora</p>
+        <h2 className="mb-4 sm:mb-6 text-3xl sm:text-5xl leading-tight" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-espresso)', fontWeight: 500 }}>
+          Find something made just right.
         </h2>
-        <p className="max-w-md mx-auto mb-10 leading-relaxed" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
-          Thoughtful handmade pieces, curated across every category and delivered safely to your door.
+        <p className="max-w-md mx-auto mb-8 sm:mb-10 text-sm sm:text-base leading-relaxed" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-sans)' }}>
+          Clothing, crochet, beaded bracelets, ornaments, jewelry &amp; thoughtful gifts &mdash; shipped safely from Jaipur to your doorstep.
         </p>
-        <Link
-          to="/collections/all"
-          className="inline-flex px-10 py-4 rounded-lg text-[0.75rem] tracking-[0.15em] uppercase font-mono transition-all hover:opacity-90"
-          style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
-        >
-          Shop All Handmade
-        </Link>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <Link
+            to="/collections/all"
+            className="w-full sm:w-auto inline-flex justify-center px-9 py-3.5 rounded-lg text-[0.72rem] tracking-[0.14em] uppercase font-semibold transition-all hover:opacity-90"
+            style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-ivory)' }}
+          >
+            Shop All Collections
+          </Link>
+          <Link
+            to="/bespoke"
+            className="w-full sm:w-auto inline-flex justify-center px-9 py-3.5 rounded-lg text-[0.72rem] tracking-[0.14em] uppercase font-semibold border transition-all hover:opacity-80"
+            style={{ borderColor: 'var(--color-espresso)', color: 'var(--color-espresso)' }}
+          >
+            Custom Order Request
+          </Link>
+        </div>
       </section>
     </div>
   );

@@ -1,21 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  /* ─── Standard Flipkart-style Typography & Design Tokens ───── */
-  --font-serif: "Roboto", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  --font-sans: "Roboto", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  --font-mono: "Roboto", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  /* ─── Boutique Handmade Editorial Typography & Warm Tokens ── */
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 
-  /* Color palette */
-  --color-alabaster: #FAF9F6;
-  --color-ivory: #F3F1EC;
-  --color-espresso: #141413;
-  --color-stone: #6E6A63;
-  --color-champagne: #C5A880;
-  --color-champagne-light: #DDD0BB;
-  --color-champagne-dark: #A8895E;
-  --color-hairline: #E6E4DD;
-  --color-hairline-dark: #D0CEC8;
+  /* Warm linen, espresso, antique brass & Jaipur terracotta palette */
+  --color-alabaster: #FBF8F3;
+  --color-ivory: #F3EDE3;
+  --color-espresso: #1F1B18;
+  --color-stone: #6B6259;
+  --color-champagne: #C49B66;
+  --color-champagne-light: #E6D5BC;
+  --color-champagne-dark: #9A7240;
+  --color-clay: #B86B4B;
+  --color-hairline: #E5DDD0;
+  --color-hairline-dark: #CFC4B2;
 
   /* Animation timings */
   --ease-luxury: cubic-bezier(0.25, 0.1, 0.25, 1);

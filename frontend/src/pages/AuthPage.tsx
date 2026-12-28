@@ -399,7 +399,7 @@ export default function AuthPage() {
                 {view === 'login' && (
                   <>
                     <h1 style={{ fontFamily: 'var(--font-serif)', fontSize: '2.4rem', fontWeight: 300, color: 'var(--color-espresso)' }}>
-                      Welcome Back<br />to Your Atelier
+                      Welcome Back<br />to Heliora
                     </h1>
                     <p className="mt-2 mb-7 text-sm" style={{ color: 'var(--color-stone)' }}>
                       Sign in to your Heliora archive.

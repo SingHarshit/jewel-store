@@ -46,13 +46,17 @@ export default function Footer() {
               <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', fontWeight: 300, color: 'var(--color-ivory)' }}>
                 Heliora
               </p>
-              <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', letterSpacing: '0.14em', color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase' }}>
-                Made with Art, Made with Love.
+            <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.58rem', letterSpacing: '0.14em', color: 'rgba(255,255,255,0.52)', textTransform: 'uppercase' }}>
+                Handmade &amp; Fancy Finds
               </p>
             </Link>
-            <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.45)', fontFamily: 'var(--font-sans)' }}>
-              Curated handmade products crafted with care — from artisan bags and crochet decor to handcrafted gifts and everyday finds.
+            <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.58)', fontFamily: 'var(--font-sans)' }}>
+              Handmade clothing, crochet, beaded bracelets, ornaments, jewelry &amp; fancy gifts — crafted in small batches in Jaipur and delivered across India.
             </p>
+            <div className="mt-4 space-y-1 text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
+              <p>Email: <a href="mailto:Helioraelan.pvt.ltd@gmail.com" className="hover:text-white transition-colors">Helioraelan.pvt.ltd@gmail.com</a></p>
+              <p>WhatsApp: <a href="https://wa.me/917878894597" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">+91 78788 94597</a></p>
+            </div>
           </div>
 
           {/* Links */}
@@ -81,9 +85,8 @@ export default function Footer() {
           className="flex flex-col md:flex-row items-start md:items-center justify-between pt-6 border-t gap-4"
           style={{ borderColor: 'rgba(255,255,255,0.08)' }}
         >
-          <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'rgba(255,255,255,0.3)', letterSpacing: '0.1em' }}>
-            © {new Date().getFullYear()} Heliora. All rights reserved.
-            All prices in INR (₹) unless otherwise indicated.
+          <p style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'rgba(255,255,255,0.38)', letterSpacing: '0.08em' }}>
+            © {new Date().getFullYear()} Heliora Elan Private Limited, Jaipur. All rights reserved. Prices inclusive of GST (INR).
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map((label) => (

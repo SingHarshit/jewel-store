@@ -159,8 +159,8 @@ export default function Navbar() {
               <span className="text-xl sm:text-2xl font-light tracking-[-0.04em]" style={{ color: 'var(--color-espresso)' }}>
                 Heliora
               </span>
-              <span className="text-[0.42rem] sm:text-[0.5rem] tracking-[0.08em] sm:tracking-[0.12em] uppercase truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}>
-                Made with Art, Worn with Grace.
+              <span className="text-[0.42rem] sm:text-[0.5rem] tracking-[0.1em] sm:tracking-[0.14em] uppercase truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-stone)' }}>
+                Handmade &amp; Fancy Finds
               </span>
             </Link>
           </div>

@@ -1,93 +1,92 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { CheckCircle, Shield, Truck, Award, ArrowRight } from 'lucide-react';
+import { CheckCircle, Shield, Truck, Sparkles, ArrowRight } from 'lucide-react';
 
-// ─── Data ─────────────────────────────────────────────────────
 const STANDARDS = [
   {
     id: 'craft',
     number: '01',
-    icon: Award,
-    title: 'Craft',
-    subtitle: '3rd-Generation Master Jewellers',
+    icon: Sparkles,
+    title: 'Handmade',
+    subtitle: 'Small-Batch Craft from Jaipur',
     body: [
-      'Every Heliora piece is handcrafted in our Sydney atelier by third-generation master jewellers with over 60 years of accumulated expertise. We reject mass production categorically.',
-      'Your piece is touched by human hands at every single stage — from wax model through to final hand polish. No shortcuts. No compromises.',
+      'Heliora brings together handmade clothing, crochet decor, soft toys, beaded bracelets, ornaments, jewelry, and thoughtful gifts — each curated and crafted in small batches rather than mass-produced on factory lines.',
+      'From stitch tension and fabric feel to bead alignment and festive finishing, every piece carries the warmth of real human hands.',
     ],
     details: [
-      { label: 'Lost-wax casting', desc: 'Traditional process preserving every micro-detail of your design.' },
-      { label: 'Hand-setting', desc: 'Each stone placed individually by a master setter under 10× magnification.' },
-      { label: 'Individual QC', desc: 'Senior craftsman sign-off at each manufacturing stage.' },
-      { label: 'Hand polishing', desc: 'Mirror finish achieved through progressive abrasive hand techniques.' },
+      { label: 'Clothing & crochet', desc: 'Hand-crocheted accents, soft toys, woven bags, and everyday wearables.' },
+      { label: 'Beads & bracelets', desc: 'Stretch crystal bracelets, charms, and custom color combinations.' },
+      { label: 'Ornaments & jewelry', desc: 'Fancy everyday pieces, festive accessories, and statement finds.' },
+      { label: 'Small-batch releases', desc: 'Fresh styles added regularly with genuine photos and honest pricing.' },
     ],
-    accentColor: '#C5A880',
+    accentColor: '#C49B66',
   },
   {
     id: 'quality',
     number: '02',
     icon: CheckCircle,
     title: 'Quality',
-    subtitle: 'D\u2013F Colour \u00b7 VS2+ Clarity \u00b7 8-Stage QC',
+    subtitle: 'Checked Piece by Piece Before Packing',
     body: [
-      'We source exclusively D, E, and F colour stones at VS2 clarity or above. Every stone is hand-selected by our gemologist from curated lots \u2014 never batch purchased.',
-      'Our lab diamonds are IGI-certified, grown under controlled conditions and optically, chemically, and physically identical to mined stones \u2014 at a fraction of the environmental cost.',
+      'Before any order leaves our Jaipur workspace, every single item is inspected for finish, color accuracy, durability, and secure fittings.',
+      'We photograph real products clearly and list honest descriptions so what arrives at your door matches what you fell in love with online.',
     ],
     details: [
-      { label: 'D\u2013F Colour grading', desc: 'The top 3 grades in the GIA colour scale \u2014 near-colourless to exceptional.' },
-      { label: 'VS2+ Clarity minimum', desc: 'Inclusions invisible to the naked eye at all configurations.' },
-      { label: 'IGI / GIA certified', desc: 'Each stone ships with a full laboratory grading report.' },
-      { label: '8-point QC sign-off', desc: 'Stone security, integrity, finish, weight, dimensions, engraving, hallmark, documentation.' },
+      { label: 'Finish & stitch check', desc: 'Seams, crochet loops, clasps, and stretch cords inspected individually.' },
+      { label: 'Color & count match', desc: 'Verified against your order variants, options, and gift notes.' },
+      { label: 'Safe cushioning', desc: 'Protective wrapping so delicate ornaments and beads travel intact.' },
+      { label: 'Gift-ready look', desc: 'Clean, neat presentation ready for birthdays, festivals, and surprises.' },
     ],
-    accentColor: '#7BA89B',
+    accentColor: '#6D8C7B',
   },
   {
     id: 'shipping',
     number: '03',
     icon: Truck,
     title: 'Shipping',
-    subtitle: 'Insured Global Delivery via DHL Express',
+    subtitle: 'Delivered Across India in 5 to 7 Business Days',
     body: [
-      'Every Heliora piece ships fully insured at declared value via DHL Express worldwide. Packages are triple-sealed, discreetly marked, and tracked in real-time.',
-      'We offer complimentary signature-required delivery \u2014 because your piece deserves the same security as any vault-worthy object.',
+      'Every confirmed order is carefully packed in Jaipur and dispatched to your doorstep across India with an estimated delivery window of 5 to 7 business days.',
+      'As soon as your payment goes through, you receive an instant order confirmation email with your official GST Tax Invoice PDF — and tracking updates are always available inside your account.',
     ],
     details: [
-      { label: 'Fully insured at declared value', desc: 'Complete replacement value coverage door-to-door.' },
-      { label: 'DHL Express worldwide', desc: 'Delivered to 220+ countries within 2\u20135 business days of dispatch.' },
-      { label: 'Real-time tracking', desc: 'Live shipment updates straight to your inbox and account dashboard.' },
-      { label: 'Discreet packaging', desc: 'No external branding. Inner presentation box included.' },
+      { label: '5–7 business days delivery', desc: 'Reliable doorstep delivery across serviceable Indian pin codes.' },
+      { label: 'Official GST Tax Invoice', desc: 'Automatically emailed as a PDF by Heliora Elan Private Limited.' },
+      { label: 'Zero hidden shipping fees', desc: 'Prices shown on the store include applicable GST with free shipping.' },
+      { label: 'Live order tracking', desc: 'Check your order status anytime under Account → My Orders.' },
     ],
-    accentColor: '#A8B8C5',
+    accentColor: '#8A9AA8',
   },
   {
-    id: 'warranty',
+    id: 'support',
     number: '04',
     icon: Shield,
-    title: 'Warranty',
-    subtitle: 'Lifetime Warranty & 60-Day Free Resizing',
+    title: 'Care & Support',
+    subtitle: 'Direct Help on Email & WhatsApp',
     body: [
-      'Every Heliora piece carries a lifetime manufacturing warranty against defect. We also offer complimentary resizing within 60 days of delivery, and annual inspection services to maintain your piece\'s condition.',
-      'Your piece is an heirloom \u2014 we treat it accordingly.',
+      'No endless chatbots — reach our team directly for custom color requests, bulk gifting inquiries, or order updates on email or WhatsApp.',
+      'If an item ever arrives damaged in transit, message us with a quick photo and we will make it right promptly.',
     ],
     details: [
-      { label: 'Lifetime manufacturing warranty', desc: 'We stand behind every piece indefinitely against manufacturing defect.' },
-      { label: '60-day complimentary resize', desc: 'One free resize within 60 days of receiving your piece.' },
-      { label: 'Annual inspection', desc: 'Complimentary annual check-up service to maintain structural integrity.' },
-      { label: 'Digital certificate', desc: 'Secure digital certificate of authenticity stored in your Vault.' },
+      { label: 'Email support', desc: 'Helioraelan.pvt.ltd@gmail.com for order help and invoices.' },
+      { label: 'Official WhatsApp', desc: '+91 78788 94597 for quick questions and custom orders.' },
+      { label: 'Custom & bulk gifting', desc: 'Personalized hampers for birthdays, weddings, and return gifts.' },
+      { label: 'Simple care guidance', desc: 'Store jewelry dry and gently hand-wash delicate crochet or apparel.' },
     ],
-    accentColor: '#C5A880',
+    accentColor: '#B86B4B',
   },
 ];
 
 const QC_POINTS = [
-  { n: '01', title: 'Stone Security', desc: 'Each prong, bezel, and collet checked for secure stone retention.' },
-  { n: '02', title: 'Metal Integrity', desc: 'Casting porosity check, solder joint inspection, alloy hardness.' },
-  { n: '03', title: 'Surface Finish', desc: 'Mirror polish uniformity; no scratches, tool marks, or pits.' },
-  { n: '04', title: 'Declared Weight', desc: 'Metal weight verified against commissioned specification \u00b10.05g.' },
-  { n: '05', title: 'Exact Dimensions', desc: 'Ring size, band width, pendant dimensions against CAD file.' },
-  { n: '06', title: 'Engraving', desc: 'Text legibility, depth, and font accuracy for all engravings.' },
-  { n: '07', title: 'Hallmarking', desc: 'Metal purity hallmark verified against alloy specification.' },
-  { n: '08', title: 'Documentation', desc: 'Certificate, grading report, and warranty card all present and correct.' },
+  { n: '01', title: 'Stitch & Cord Strength', desc: 'Crochet loops, seams, clasps, and bracelet elastic tested for daily wear.' },
+  { n: '02', title: 'Color Accuracy', desc: 'Matched carefully against product listing photos and requested shade.' },
+  { n: '03', title: 'Surface & Finish', desc: 'Clean beads, smooth edges, neat knots, and polished ornament details.' },
+  { n: '04', title: 'Quantity & Variants', desc: 'Every size, option, charm, and gift note double-checked before sealing.' },
+  { n: '05', title: 'Protective Packing', desc: 'Bubble/tissue cushioning so fragile fancy items stay safe in transit.' },
+  { n: '06', title: 'Presentation', desc: 'Tidily packed and ready to unwrap or gift directly.' },
+  { n: '07', title: 'GST Billing', desc: 'Accurate GST Tax Invoice generated automatically for every order.' },
+  { n: '08', title: 'Address Verification', desc: 'Recipient phone, PIN code, and street checked prior to dispatch.' },
 ];
 
 export default function StandardsPage() {
@@ -98,68 +97,56 @@ export default function StandardsPage() {
     <div className="animate-fade-up">
       {/* Hero */}
       <section
-        className="relative py-28 overflow-hidden"
+        className="relative py-16 sm:py-24 overflow-hidden"
         style={{ backgroundColor: 'var(--color-espresso)' }}
       >
         <div
-          className="absolute inset-0 opacity-10"
-          style={{ background: 'radial-gradient(ellipse at 60% 40%, #C5A880 0%, transparent 70%)' }}
+          className="absolute inset-0 opacity-15"
+          style={{ background: 'radial-gradient(ellipse at 60% 40%, #C49B66 0%, transparent 70%)' }}
         />
         <div className="relative max-w-screen-xl mx-auto px-4 sm:px-8 md:px-16 text-center">
-          <p className="section-label mb-6" style={{ color: 'var(--color-champagne)' }}>
-            HELIORA STANDARDS \u2014 ESTABLISHED 2019
+          <p className="section-label mb-4 sm:mb-6" style={{ color: 'var(--color-champagne)' }}>
+            HELIORA ELAN PRIVATE LIMITED &middot; JAIPUR
           </p>
           <h1
-            className="font-serif text-3xl sm:text-5xl md:text-7xl mb-6 sm:mb-8 leading-tight"
-            style={{ color: 'var(--color-alabaster)' }}
+            className="font-serif text-3xl sm:text-5xl md:text-6xl mb-5 sm:mb-6 leading-tight"
+            style={{ color: 'var(--color-alabaster)', fontWeight: 500 }}
           >
-            No compromises.
-            <br />
-            <em>Ever.</em>
+            Our Promise.<br />
+            <span className="italic" style={{ color: 'var(--color-champagne)' }}>Honest Craft, Delivered with Care.</span>
           </h1>
-          <p className="text-lg max-w-2xl mx-auto leading-relaxed" style={{ color: 'var(--color-champagne-light)' }}>
-            Four pillars guide every decision we make \u2014 from the gemologists we hire to the couriers we trust with your finished piece.
+          <p
+            className="max-w-xl mx-auto text-sm sm:text-base leading-relaxed"
+            style={{ color: 'rgba(243,237,227,0.72)' }}
+          >
+            Handmade clothing, crochet, beaded bracelets, ornaments, jewelry, and fancy gifts — packed carefully in Jaipur and delivered across India in 5 to 7 business days.
           </p>
         </div>
       </section>
 
-      {/* Four Standards Tabs */}
-      <section className="py-24" style={{ backgroundColor: 'var(--color-alabaster)' }}>
+      {/* Tabs Section */}
+      <section className="py-14 sm:py-20" style={{ backgroundColor: 'var(--color-alabaster)' }}>
         <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-16">
           <div
-            className="flex gap-0 border-b mb-10 sm:mb-16 overflow-x-auto no-scrollbar"
+            className="flex gap-2 sm:gap-0 border-b mb-10 sm:mb-14 overflow-x-auto no-scrollbar"
             style={{ borderColor: 'var(--color-hairline)' }}
           >
             {STANDARDS.map((s, i) => (
               <button
                 key={s.id}
                 onClick={() => setActiveTab(i)}
-                className="flex-1 min-w-[140px] py-5 px-4 text-left transition-luxury relative"
+                className="flex-shrink-0 min-w-[120px] sm:flex-1 py-4 px-3 sm:px-4 text-left transition-luxury relative"
                 style={{
-                  fontFamily: 'var(--font-sans)',
-                  fontSize: '0.8rem',
-                  fontWeight: activeTab === i ? 600 : 400,
-                  color: activeTab === i ? 'var(--color-espresso)' : 'var(--color-stone)',
-                  letterSpacing: '0.05em',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
+                  borderBottom: `2px solid ${activeTab === i ? s.accentColor : 'transparent'}`,
+                  marginBottom: -1,
                 }}
               >
-                <span
-                  className="block mb-1 font-mono text-xs"
-                  style={{ color: activeTab === i ? s.accentColor : 'var(--color-stone)', opacity: 0.8 }}
-                >
+                <span className="section-label block mb-1" style={{ color: activeTab === i ? s.accentColor : 'var(--color-stone)' }}>
                   {s.number}
                 </span>
-                {s.title.toUpperCase()}
-                {activeTab === i && (
-                  <motion.div
-                    layoutId="tab-underline"
-                    className="absolute bottom-0 left-0 right-0 h-0.5"
-                    style={{ backgroundColor: s.accentColor }}
-                  />
-                )}
+                <span className="font-serif text-lg sm:text-xl whitespace-nowrap" style={{ color: activeTab === i ? 'var(--color-espresso)' : 'var(--color-stone)' }}>
+                  {s.title}
+                </span>
               </button>
             ))}
           </div>
@@ -167,58 +154,46 @@ export default function StandardsPage() {
           <AnimatePresence mode="wait">
             <motion.div
               key={active.id}
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.35, ease: [0.25, 0.1, 0.25, 1] }}
-              className="grid md:grid-cols-2 gap-16 items-start"
+              transition={{ duration: 0.25 }}
+              className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16 items-start"
             >
-              <div>
-                <div
-                  className="inline-flex items-center gap-3 mb-8 px-4 py-2 rounded-full"
-                  style={{ backgroundColor: `${active.accentColor}20`, border: `1px solid ${active.accentColor}40` }}
-                >
-                  <active.icon size={16} style={{ color: active.accentColor }} />
-                  <span className="font-mono text-xs tracking-widest uppercase" style={{ color: active.accentColor }}>
-                    Standard {active.number}
-                  </span>
+              <div className="space-y-5 min-w-0">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+                    style={{ backgroundColor: `${active.accentColor}22`, color: active.accentColor }}
+                  >
+                    <active.icon size={18} />
+                  </div>
+                  <p className="section-label" style={{ color: active.accentColor }}>{active.title}</p>
                 </div>
-
-                <h2 className="font-serif text-4xl md:text-5xl mb-4" style={{ color: 'var(--color-espresso)' }}>
-                  {active.title}
-                </h2>
-                <p className="text-sm tracking-wide mb-8" style={{ color: 'var(--color-stone)', fontFamily: 'var(--font-mono)' }}>
+                <h2 className="font-serif text-3xl sm:text-4xl leading-snug" style={{ color: 'var(--color-espresso)', fontWeight: 500 }}>
                   {active.subtitle}
-                </p>
-
-                {active.body.map((para, i) => (
-                  <p key={i} className="text-base leading-relaxed mb-4" style={{ color: 'var(--color-stone)' }}>
+                </h2>
+                {active.body.map((para, idx) => (
+                  <p key={idx} className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--color-stone)' }}>
                     {para}
                   </p>
                 ))}
               </div>
 
-              <div className="space-y-4">
-                {active.details.map((d, i) => (
-                  <motion.div
+              <div className="space-y-3 min-w-0">
+                {active.details.map((d) => (
+                  <div
                     key={d.label}
-                    initial={{ opacity: 0, x: 12 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.08 }}
-                    className="flex gap-4 p-5 border"
-                    style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-ivory)' }}
+                    className="p-4 sm:p-5 rounded-lg border"
+                    style={{ backgroundColor: '#FFFFFF', borderColor: 'var(--color-hairline)' }}
                   >
-                    <div
-                      className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center mt-0.5"
-                      style={{ backgroundColor: `${active.accentColor}25` }}
-                    >
-                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: active.accentColor }} />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold mb-1" style={{ color: 'var(--color-espresso)' }}>{d.label}</p>
-                      <p className="text-sm leading-relaxed" style={{ color: 'var(--color-stone)' }}>{d.desc}</p>
-                    </div>
-                  </motion.div>
+                    <p className="text-sm font-semibold mb-1" style={{ color: 'var(--color-espresso)' }}>
+                      {d.label}
+                    </p>
+                    <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--color-stone)' }}>
+                      {d.desc}
+                    </p>
+                  </div>
                 ))}
               </div>
             </motion.div>
@@ -226,59 +201,62 @@ export default function StandardsPage() {
         </div>
       </section>
 
-      {/* 8-Point QC Grid */}
-      <section className="py-24" style={{ backgroundColor: 'var(--color-ivory)' }}>
-        <div className="max-w-screen-xl mx-auto px-8 md:px-16">
-          <div className="text-center mb-16">
-            <p className="section-label mb-4">THE HELIORA 8-POINT QC</p>
-            <h2 className="font-serif text-4xl md:text-5xl" style={{ color: 'var(--color-espresso)' }}>
-              Every piece, inspected in full.
+      {/* 8-Point Packing Check */}
+      <section className="py-14 sm:py-20 border-t" style={{ backgroundColor: 'var(--color-ivory)', borderColor: 'var(--color-hairline)' }}>
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-16">
+          <div className="mb-10">
+            <p className="section-label mb-2" style={{ color: 'var(--color-clay)' }}>Before Dispatch</p>
+            <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl" style={{ color: 'var(--color-espresso)', fontWeight: 500 }}>
+              Our 8-Point Packing Check
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-            {QC_POINTS.map((qc, i) => (
-              <motion.div
-                key={qc.n}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.07, duration: 0.5 }}
-                className="p-6 border"
-                style={{ borderColor: 'var(--color-hairline)', backgroundColor: 'var(--color-alabaster)' }}
+            {QC_POINTS.map((point) => (
+              <div
+                key={point.n}
+                className="p-5 rounded-lg border"
+                style={{ backgroundColor: '#FFFFFF', borderColor: 'var(--color-hairline)' }}
               >
-                <p className="font-mono text-xs mb-3" style={{ color: 'var(--color-champagne)', letterSpacing: '0.12em' }}>
-                  {qc.n}
+                <span className="font-serif italic text-lg block mb-2" style={{ color: 'var(--color-clay)' }}>
+                  {point.n}
+                </span>
+                <p className="text-sm font-semibold mb-1.5" style={{ color: 'var(--color-espresso)' }}>
+                  {point.title}
                 </p>
-                <p className="text-sm font-semibold mb-2" style={{ color: 'var(--color-espresso)' }}>{qc.title}</p>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--color-stone)' }}>{qc.desc}</p>
-              </motion.div>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--color-stone)' }}>
+                  {point.desc}
+                </p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="py-20 text-center" style={{ backgroundColor: 'var(--color-espresso)' }}>
-        <div className="max-w-screen-xl mx-auto px-8 md:px-16">
-          <h2 className="font-serif text-4xl md:text-5xl mb-6" style={{ color: 'var(--color-alabaster)' }}>
-            Ready to design your piece?
+      {/* Closing CTA */}
+      <section className="py-16 sm:py-20 text-center" style={{ backgroundColor: 'var(--color-espresso)' }}>
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-16">
+          <h2 className="font-serif text-3xl sm:text-4xl md:text-5xl mb-5" style={{ color: 'var(--color-alabaster)', fontWeight: 500 }}>
+            Ready to discover your next favourite?
           </h2>
-          <p className="mb-10 text-base" style={{ color: 'var(--color-champagne-light)' }}>
-            Every standard above is applied to every piece — regardless of price point.
+          <p className="text-sm sm:text-base max-w-md mx-auto mb-8" style={{ color: 'rgba(243,237,227,0.68)' }}>
+            Browse handmade clothing, crochet, beaded bracelets, ornaments, jewelry, and gift sets — or ask for a custom order.
           </p>
-          <Link
-            to="/collections/rings"
-            className="inline-flex items-center gap-3 px-10 py-4 text-sm tracking-widest uppercase transition-luxury"
-            style={{
-              backgroundColor: 'var(--color-champagne)',
-              color: 'var(--color-espresso)',
-              fontFamily: 'var(--font-sans)',
-              fontWeight: 500,
-            }}
-          >
-            Browse the Collection
-            <ArrowRight size={16} />
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              to="/collections/all"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-lg text-xs uppercase tracking-[0.14em] font-semibold"
+              style={{ backgroundColor: 'var(--color-champagne)', color: 'var(--color-espresso)' }}
+            >
+              Shop Collections <ArrowRight size={14} />
+            </Link>
+            <Link
+              to="/bespoke"
+              className="w-full sm:w-auto inline-flex items-center justify-center px-8 py-3.5 rounded-lg text-xs uppercase tracking-[0.14em] font-semibold border"
+              style={{ borderColor: 'rgba(243,237,227,0.28)', color: 'var(--color-alabaster)' }}
+            >
+              Custom Order
+            </Link>
+          </div>
         </div>
       </section>
     </div>
