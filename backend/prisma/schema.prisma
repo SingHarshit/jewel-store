@@ -270,3 +270,25 @@ model UploadedImage {
 
   @@map("uploaded_images")
 }
+
+model CustomOrderRequest {
+  id            String   @id @default(cuid())
+  requestNumber String   @unique
+  name          String
+  email         String
+  phone         String?
+  category      String
+  quantity      Int      @default(1)
+  budget        String
+  timeline      String
+  details       String
+  status        String   @default("NEW") // NEW | QUOTED | IN_PROGRESS | COMPLETED | CANCELLED
+  quotedPrice   Decimal? @db.Decimal(12, 2)
+  adminNotes    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("custom_order_requests")
+}

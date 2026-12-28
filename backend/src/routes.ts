@@ -7,6 +7,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { catalogRoutes } from './modules/catalog/catalog.routes.js';
 import { configuratorRoutes } from './modules/configurator/configurator.routes.js';
 import { ordersRoutes } from './modules/orders/orders.routes.js';
+import { customOrdersRoutes } from './modules/customOrders/customOrders.routes.js';
 import { designsController } from './modules/user/designs.controller.js';
 import { userRoutes } from './modules/user/user.routes.js';
 import { authenticate } from './middlewares/auth.middleware.js';
@@ -48,6 +49,7 @@ routes.use('/configurator', configuratorRoutes);
 routes.use('/pricing', configuratorRoutes);
 routes.use('/user', userRoutes);
 routes.use('/orders', ordersRoutes);
+routes.use('/custom-orders', customOrdersRoutes);
 routes.use('/admin', adminRoutes);
 
 // Direct top-level /designs route support for frontend client

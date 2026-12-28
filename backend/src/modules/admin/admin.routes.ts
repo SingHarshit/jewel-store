@@ -9,6 +9,8 @@ import { adminOrdersController } from './admin.orders.controller.js';
 import { adminPricingController } from './admin.pricing.controller.js';
 import { adminProductsController } from './admin.products.controller.js';
 import { adminUploadsController } from './admin.uploads.controller.js';
+import { customOrdersController } from '../customOrders/customOrders.controller.js';
+import { updateCustomOrderSchema } from '../customOrders/customOrders.schema.js';
 import {
   createCategorySchema,
   updateCategorySchema,
@@ -50,6 +52,11 @@ adminRoutes.post('/email/test', adminOrdersController.sendTestEmail);
 adminRoutes.get('/whatsapp/status', adminOrdersController.whatsappStatus);
 adminRoutes.post('/whatsapp/test', adminOrdersController.sendTestWhatsApp);
 adminRoutes.post('/vault/issue', adminOrdersController.issueVaultCertificate);
+
+// Custom Handmade Order Requests
+adminRoutes.get('/custom-orders', customOrdersController.listAdmin);
+adminRoutes.patch('/custom-orders/:id', validate(updateCustomOrderSchema), customOrdersController.updateAdmin);
+adminRoutes.delete('/custom-orders/:id', customOrdersController.deleteAdmin);
 
 // Storefront CMS
 adminRoutes.get('/cms', adminCmsController.get);

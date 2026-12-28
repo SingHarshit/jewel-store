@@ -6,11 +6,11 @@ import {
   Search, X, Save, AlertCircle,
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
   ChevronUp, ChevronDown, ListChecks, Mail, MessageCircle, RefreshCw, MapPin, Phone,
-  Shield, Truck, FlaskConical, Settings, Eye, Upload,
+  Shield, Truck, FlaskConical, Settings, Eye, Upload, Sparkles,
   BarChart3, Users, Star, CreditCard, Menu,
 } from 'lucide-react';
 import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
-import { adminApi } from '../../services/api';
+import { adminApi, type CustomOrderRequest, type CustomOrderStatus } from '../../services/api';
 import { getPrimaryProductImage, getProductGalleryUrls, inspectImageUrl, resolveImageUrl } from '../../utils/productImages';
 import type {
   Category,
@@ -40,13 +40,14 @@ const ADMIN_SUCCESS = '#2D8A5A';
 const ADMIN_DANGER = '#CC2244';
 
 // ── Sidebar nav items ─────────────────────────────────────────
-type AdminTab = 'overview' | 'categories' | 'catalog' | 'pricing' | 'orders' | 'cms';
+type AdminTab = 'overview' | 'categories' | 'catalog' | 'pricing' | 'orders' | 'custom-orders' | 'cms';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} /> },
   { id: 'categories', label: 'Categories', icon: <FolderTree size={15} /> },
   { id: 'catalog', label: 'Products', icon: <Package size={15} /> },
   { id: 'orders', label: 'Orders', icon: <Inbox size={15} /> },
+  { id: 'custom-orders', label: 'Custom Orders', icon: <Sparkles size={15} /> },
   { id: 'cms', label: 'Storefront', icon: <Globe size={15} /> },
 ];
 
@@ -213,6 +214,8 @@ export default function AdminDashboardPage() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [customOrders, setCustomOrders] = useState<CustomOrderRequest[]>([]);
+  const [customOrdersLoading, setCustomOrdersLoading] = useState(false);
 
   const loadAdminOrders = async () => {
     setOrdersLoading(true);
@@ -230,6 +233,22 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const loadCustomOrders = async () => {
+    setCustomOrdersLoading(true);
+    try {
+      const list = await adminApi.getCustomOrders();
+      setCustomOrders(Array.isArray(list) ? list : []);
+    } catch (err: any) {
+      if (err?.response?.status === 401) {
+        expireSession(true);
+        return;
+      }
+      setSyncError(extractErrorMsg(err, 'Could not load custom orders from server.'));
+    } finally {
+      setCustomOrdersLoading(false);
+    }
+  };
+
   // Read ?tab= from URL on mount and sync live admin data from backend
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -241,12 +260,18 @@ export default function AdminDashboardPage() {
     if (!token) return;
     let mounted = true;
     setSyncError(null);
-    Promise.all([adminApi.getCategories(), adminApi.getProducts(), adminApi.getOrders()])
-      .then(([cats, prods, ords]) => {
+    Promise.all([
+      adminApi.getCategories(),
+      adminApi.getProducts(),
+      adminApi.getOrders(),
+      adminApi.getCustomOrders().catch(() => [] as CustomOrderRequest[]),
+    ])
+      .then(([cats, prods, ords, customOrds]) => {
         if (!mounted) return;
         if (Array.isArray(cats)) adminSetCategories(cats);
         if (Array.isArray(prods)) adminSetCatalog(prods);
         if (Array.isArray(ords)) setAdminOrders(ords);
+        if (Array.isArray(customOrds)) setCustomOrders(customOrds);
       })
       .catch((err) => {
         if (!mounted) return;
@@ -258,6 +283,8 @@ export default function AdminDashboardPage() {
       });
     return () => { mounted = false; };
   }, [token, expireSession, adminSetCategories, adminSetCatalog]);
+
+  const newCustomOrderCount = customOrders.filter((c) => c.status === 'NEW').length;
 
   const selectTab = (tab: AdminTab) => {
     setActiveTab(tab);
@@ -331,7 +358,21 @@ export default function AdminDashboardPage() {
               }}
             >
               {item.icon}
-              {item.label}
+              <span style={{ flex: 1 }}>{item.label}</span>
+              {item.id === 'custom-orders' && newCustomOrderCount > 0 && (
+                <span
+                  style={{
+                    backgroundColor: '#CC2244',
+                    color: '#FFFFFF',
+                    fontSize: '0.55rem',
+                    fontWeight: 700,
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {newCustomOrderCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -379,6 +420,19 @@ export default function AdminDashboardPage() {
                   setAdminOrders((prev) =>
                     prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o))
                   )
+                }
+              />
+            )}
+            {activeTab === 'custom-orders' && (
+              <CustomOrdersManager
+                requests={customOrders}
+                loading={customOrdersLoading}
+                onRefresh={loadCustomOrders}
+                onUpdated={(updated) =>
+                  setCustomOrders((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+                }
+                onDeleted={(id) =>
+                  setCustomOrders((prev) => prev.filter((r) => r.id !== id))
                 }
               />
             )}
@@ -3549,6 +3603,280 @@ function CustomOptionsEditor({
           + Preset: Size
         </button>
       </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Module: Custom Handmade Order Requests
+// ─────────────────────────────────────────────────────────────
+const CUSTOM_STATUS_COLORS: Record<CustomOrderStatus, string> = {
+  NEW: '#E8B86A',
+  QUOTED: '#6BB0E8',
+  IN_PROGRESS: '#C49B66',
+  COMPLETED: ADMIN_SUCCESS,
+  CANCELLED: ADMIN_DANGER,
+};
+
+function CustomOrdersManager({
+  requests,
+  loading,
+  onRefresh,
+  onUpdated,
+  onDeleted,
+}: {
+  requests: CustomOrderRequest[];
+  loading: boolean;
+  onRefresh: () => void;
+  onUpdated: (updated: CustomOrderRequest) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(requests[0]?.id ?? null);
+  const [statusDraft, setStatusDraft] = useState<CustomOrderStatus>('NEW');
+  const [quoteDraft, setQuoteDraft] = useState('');
+  const [notesDraft, setNotesDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId && requests.length > 0) setSelectedId(requests[0].id);
+  }, [requests, selectedId]);
+
+  const selected = requests.find((r) => r.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (!selected) return;
+    setStatusDraft(selected.status);
+    setQuoteDraft(selected.quotedPrice !== null && selected.quotedPrice !== undefined ? String(selected.quotedPrice) : '');
+    setNotesDraft(selected.adminNotes || '');
+    setFeedback(null);
+    setErrorMsg(null);
+  }, [selected?.id, selected?.status, selected?.quotedPrice, selected?.adminNotes]);
+
+  const handleSave = async () => {
+    if (!selected) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const parsedQuote = quoteDraft.trim() === '' ? null : Number(quoteDraft);
+      const updated = await adminApi.updateCustomOrder(selected.id, {
+        status: statusDraft,
+        quotedPrice: parsedQuote !== null && Number.isFinite(parsedQuote) ? parsedQuote : null,
+        adminNotes: notesDraft.trim() || null,
+      });
+      onUpdated(updated);
+      setFeedback('✓ Saved custom order updates');
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err) {
+      setErrorMsg(extractErrorMsg(err, 'Failed to update custom order request.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selected) return;
+    if (!window.confirm(`Delete custom order request ${selected.requestNumber}?`)) return;
+    try {
+      await adminApi.deleteCustomOrder(selected.id);
+      onDeleted(selected.id);
+      setSelectedId(null);
+    } catch (err) {
+      setErrorMsg(extractErrorMsg(err, 'Failed to delete request.'));
+    }
+  };
+
+  const buildReplyWaHref = (req: CustomOrderRequest) => {
+    const raw = String(req.phone || '').replace(/\D/g, '');
+    const digits = raw.length === 10 && /^[6-9]/.test(raw) ? `91${raw}` : raw.length === 11 && raw.startsWith('0') ? `91${raw.slice(1)}` : raw;
+    if (digits.length < 10) return null;
+    const msg = [
+      `Hello ${req.name}!`,
+      '',
+      `Thank you for your custom order request *${req.requestNumber}* with Heliora (${req.category}, Qty: ${req.quantity}).`,
+      ...(quoteDraft.trim() ? [`Estimated Quote: *₹${Number(quoteDraft).toLocaleString('en-IN')}*`] : []),
+      '',
+      'Please let us know your preferred colors/details or share any reference photos here.',
+      '— Team Heliora',
+    ].join('\n');
+    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Custom Orders"
+        subtitle="Customer requests for custom clothing, crochet, bracelets, ornaments, jewelry & gift hampers"
+      >
+        <button style={btnSecondaryStyle} onClick={onRefresh} disabled={loading}>
+          <RefreshCw size={12} /> {loading ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </PageHeader>
+
+      {errorMsg && (
+        <div
+          className="mb-4 p-3 flex items-center gap-2"
+          style={{ backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#F3F1EC', fontSize: '0.7rem' }}
+        >
+          <AlertCircle size={14} style={{ color: ADMIN_DANGER }} />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {requests.length === 0 ? (
+        <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 48, textAlign: 'center', color: ADMIN_STONE, fontSize: '0.76rem' }}>
+          No custom order requests yet. When customers submit the form on <code style={{ color: ADMIN_CHAMPAGNE }}>/bespoke</code>, they will appear here automatically and notify <strong>Helioraelan.pvt.ltd@gmail.com</strong>.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
+          {/* Request List */}
+          <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, overflow: 'hidden', maxHeight: '78vh', overflowY: 'auto' }}>
+            <div style={{ padding: '12px 16px', borderBottom: `1px solid ${ADMIN_BORDER}`, fontSize: '0.6rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE }}>
+              {requests.length} {requests.length === 1 ? 'Request' : 'Requests'}
+            </div>
+            {requests.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => setSelectedId(r.id)}
+                style={{
+                  width: '100%',
+                  padding: '14px 16px',
+                  background: selectedId === r.id ? 'rgba(197,168,128,0.1)' : 'transparent',
+                  border: 'none',
+                  borderBottom: `1px solid ${ADMIN_BORDER}`,
+                  borderLeft: selectedId === r.id ? `2px solid ${ADMIN_CHAMPAGNE}` : '2px solid transparent',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>{r.requestNumber}</span>
+                  <span
+                    style={{
+                      fontSize: '0.52rem',
+                      padding: '1px 6px',
+                      border: `1px solid ${CUSTOM_STATUS_COLORS[r.status] || ADMIN_STONE}`,
+                      color: CUSTOM_STATUS_COLORS[r.status] || ADMIN_STONE,
+                    }}
+                  >
+                    {r.status}
+                  </span>
+                </div>
+                <div className="truncate" style={{ fontSize: '0.66rem', color: '#C9C5BC' }}>{r.name}</div>
+                <div className="truncate" style={{ fontSize: '0.58rem', color: ADMIN_STONE, marginTop: 2 }}>
+                  {r.category} · Qty {r.quantity}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Detail Panel */}
+          {selected ? (
+            <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div className="flex flex-wrap justify-between items-start gap-3">
+                <div>
+                  <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', color: '#F3F1EC' }}>
+                    {selected.requestNumber}
+                  </div>
+                  <div style={{ fontSize: '0.64rem', color: ADMIN_STONE }}>
+                    Submitted {new Date(selected.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(() => {
+                    const waHref = buildReplyWaHref(selected);
+                    return waHref ? (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem', borderColor: '#25D366', color: '#25D366', textDecoration: 'none' }}
+                      >
+                        <MessageCircle size={11} /> Reply on WhatsApp
+                      </a>
+                    ) : null;
+                  })()}
+                  <a
+                    href={`mailto:${selected.email}?subject=${encodeURIComponent(`Regarding your Heliora Custom Order ${selected.requestNumber}`)}`}
+                    style={{ ...btnSecondaryStyle, padding: '6px 12px', fontSize: '0.58rem', borderColor: ADMIN_CHAMPAGNE, color: ADMIN_CHAMPAGNE, textDecoration: 'none' }}
+                  >
+                    <Mail size={11} /> Reply via Email
+                  </a>
+                  <button
+                    onClick={handleDelete}
+                    style={{ ...btnSecondaryStyle, padding: '6px 10px', fontSize: '0.58rem', borderColor: ADMIN_DANGER, color: ADMIN_DANGER }}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4" style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}` }}>
+                <div>
+                  <div style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 6 }}>Customer</div>
+                  <div style={{ fontSize: '0.78rem', color: '#F3F1EC', fontWeight: 600 }}>{selected.name}</div>
+                  <div style={{ fontSize: '0.68rem', color: '#C9C5BC', marginTop: 2 }}>{selected.email}</div>
+                  <div style={{ fontSize: '0.68rem', color: '#C9C5BC', marginTop: 2 }}>{selected.phone || 'Phone not provided'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 6 }}>Order Specs</div>
+                  <div style={{ fontSize: '0.7rem', color: '#F3F1EC' }}>Category: <strong>{selected.category}</strong></div>
+                  <div style={{ fontSize: '0.7rem', color: '#F3F1EC', marginTop: 2 }}>Quantity: <strong>{selected.quantity}</strong></div>
+                  <div style={{ fontSize: '0.7rem', color: '#F3F1EC', marginTop: 2 }}>Budget: <strong>{selected.budget}</strong></div>
+                  <div style={{ fontSize: '0.7rem', color: '#F3F1EC', marginTop: 2 }}>Timeline: <strong>{selected.timeline}</strong></div>
+                </div>
+              </div>
+
+              <div className="p-4" style={{ backgroundColor: ADMIN_PANEL, borderLeft: `3px solid ${ADMIN_CHAMPAGNE}` }}>
+                <div style={{ fontSize: '0.58rem', color: ADMIN_CHAMPAGNE, textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 6 }}>Customer Description</div>
+                <div style={{ fontSize: '0.76rem', color: '#F3F1EC', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{selected.details}</div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <FormField label="Status">
+                  <select
+                    style={selectStyle}
+                    value={statusDraft}
+                    onChange={(e) => setStatusDraft(e.target.value as CustomOrderStatus)}
+                  >
+                    {(['NEW', 'QUOTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as CustomOrderStatus[]).map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </FormField>
+                <FormField label="Quoted Price (₹ INR)">
+                  <input
+                    type="number"
+                    min={0}
+                    style={inputStyle}
+                    value={quoteDraft}
+                    onChange={(e) => setQuoteDraft(e.target.value)}
+                    placeholder="e.g. 1299"
+                  />
+                </FormField>
+              </div>
+
+              <FormField label="Internal Admin Notes">
+                <textarea
+                  rows={3}
+                  style={{ ...inputStyle, resize: 'vertical' }}
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  placeholder="Quote details, colors confirmed, dispatch notes..."
+                />
+              </FormField>
+
+              <div className="flex items-center gap-3 flex-wrap">
+                <button style={btnPrimaryStyle} onClick={handleSave} disabled={saving}>
+                  <Save size={12} /> {saving ? 'Saving...' : 'Save Updates'}
+                </button>
+                {feedback && <span style={{ fontSize: '0.68rem', color: ADMIN_SUCCESS }}>{feedback}</span>}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

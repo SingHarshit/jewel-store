@@ -847,3 +847,113 @@ export async function sendOrderConfirmationEmail(
     ...(errors.length > 0 ? { reason: errors.join(' | ') } : {})
   };
 }
+
+export interface CustomOrderEmailInput {
+  requestNumber: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  category: string;
+  quantity: number;
+  budget: string;
+  timeline: string;
+  details: string;
+  createdAt: string;
+}
+
+export async function sendCustomOrderEmails(req: CustomOrderEmailInput): Promise<void> {
+  const cfg = getResolvedSmtpConfig();
+  if (!cfg.user || !cfg.pass) {
+    console.warn(`[EmailService] SMTP not configured; skipped custom order email for ${req.requestNumber}`);
+    return;
+  }
+
+  const transporter = getTransporter();
+  const storeEmail = cfg.notificationEmail;
+  const placedAt = formatIst(req.createdAt);
+
+  const storeHtml = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3ede3;padding:24px 16px;color:#1f1b18;">
+      <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e5ddd0;border-radius:4px;overflow:hidden;">
+        <div style="background:#1f1b18;padding:22px 26px;color:#fbf8f3;">
+          <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#c49b66;font-weight:700;">${escapeHtml(HELIORA_SELLER.legalName)} &middot; Custom Order Request</div>
+          <h1 style="margin:6px 0 2px;font-size:20px;font-weight:600;color:#ffffff;">${escapeHtml(req.requestNumber)}</h1>
+          <div style="font-size:12px;color:#c9c0b5;">Received ${escapeHtml(placedAt)}</div>
+        </div>
+        <div style="padding:24px 26px;">
+          <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+            ${detailRow('Customer Name', `<strong>${escapeHtml(req.name)}</strong>`)}
+            ${detailRow('Email', `<a href="mailto:${escapeHtml(req.email)}" style="color:#1f1b18;">${escapeHtml(req.email)}</a>`)}
+            ${detailRow('Phone / WhatsApp', req.phone ? `<a href="tel:${escapeHtml(req.phone)}" style="color:#1f1b18;">${escapeHtml(req.phone)}</a>` : 'Not provided')}
+            ${detailRow('Category', escapeHtml(req.category))}
+            ${detailRow('Quantity', String(req.quantity))}
+            ${detailRow('Estimated Budget', escapeHtml(req.budget))}
+            ${detailRow('Timeline', escapeHtml(req.timeline))}
+          </table>
+          <div style="padding:14px;background:#fbf8f3;border-left:3px solid #c49b66;font-size:13px;line-height:1.6;color:#1f1b18;white-space:pre-wrap;">
+            <strong>Customer Request Details:</strong><br/>${escapeHtml(req.details)}
+          </div>
+          <div style="text-align:center;margin-top:22px;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/admin?tab=custom-orders" style="display:inline-block;background:#1f1b18;color:#fbf8f3;text-decoration:none;padding:11px 24px;font-size:12px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;border-radius:4px;">
+              Open Custom Orders in Admin
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    await sendWithRetry(
+      transporter,
+      {
+        from: cfg.from,
+        to: storeEmail,
+        replyTo: isValidEmail(req.email) ? req.email : undefined,
+        subject: `New Custom Order Request: ${req.requestNumber} — ${req.category} (${req.name})`,
+        text: `CUSTOM ORDER REQUEST ${req.requestNumber}\nName: ${req.name}\nEmail: ${req.email}\nPhone: ${req.phone || 'N/A'}\nCategory: ${req.category}\nQuantity: ${req.quantity}\nBudget: ${req.budget}\nTimeline: ${req.timeline}\n\nDetails:\n${req.details}`,
+        html: storeHtml
+      },
+      `custom-store:${req.requestNumber}`
+    );
+    console.log(`[EmailService] Custom order alert sent to ${storeEmail} for ${req.requestNumber}`);
+  } catch (err: any) {
+    console.error(`[EmailService] Failed custom order store email for ${req.requestNumber}:`, formatSmtpError(err, cfg));
+  }
+
+  if (isValidEmail(req.email)) {
+    const customerHtml = `
+      <div style="font-family:Arial,Helvetica,sans-serif;background:#f3ede3;padding:24px 16px;color:#1f1b18;">
+        <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5ddd0;border-radius:4px;overflow:hidden;">
+          <div style="background:#1f1b18;padding:24px 26px;color:#fbf8f3;">
+            <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#c49b66;font-weight:700;">HELIORA &middot; Custom Order Received</div>
+            <h1 style="margin:6px 0 4px;font-size:21px;font-weight:400;color:#ffffff;">Thank you, ${escapeHtml(req.name)}!</h1>
+            <div style="font-size:12px;color:#c9c0b5;">Request Ref: <strong style="color:#fbf8f3;">${escapeHtml(req.requestNumber)}</strong></div>
+          </div>
+          <div style="padding:24px 26px;font-size:13px;line-height:1.6;color:#2b2622;">
+            <p style="margin:0 0 14px;">We&rsquo;ve received your custom handmade request for <strong>${escapeHtml(req.category)}</strong> (Qty: ${req.quantity}). Our Jaipur team will review your details and reach out shortly with pricing, colors, and delivery timelines.</p>
+            <div style="padding:14px;background:#fbf8f3;border:1px solid #e5ddd0;border-radius:4px;margin-bottom:16px;white-space:pre-wrap;">${escapeHtml(req.details)}</div>
+            <p style="margin:0;font-size:12px;color:#6b6259;">Want to share reference photos? Simply reply to this email or message us on WhatsApp at <strong>+91 78788 94597</strong> mentioning <strong>${escapeHtml(req.requestNumber)}</strong>.</p>
+          </div>
+        </div>
+      </div>
+    `;
+    try {
+      await sendWithRetry(
+        transporter,
+        {
+          from: cfg.from,
+          to: req.email,
+          replyTo: storeEmail,
+          subject: `We received your Heliora custom order request (${req.requestNumber})`,
+          text: `Hi ${req.name},\n\nWe received your custom handmade order request (${req.requestNumber}) for ${req.category} (Qty: ${req.quantity}).\n\nOur team will review it and get back to you with a quote and timeline.\nTo share photos, reply to ${storeEmail} or WhatsApp +91 78788 94597.\n\n— Team Heliora`,
+          html: customerHtml
+        },
+        `custom-customer:${req.requestNumber}`
+      );
+      console.log(`[EmailService] Custom order confirmation sent to ${req.email} for ${req.requestNumber}`);
+    } catch (err: any) {
+      console.error(`[EmailService] Failed custom order customer email for ${req.requestNumber}:`, formatSmtpError(err, cfg));
+    }
+  }
+}

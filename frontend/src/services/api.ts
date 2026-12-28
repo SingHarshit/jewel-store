@@ -448,6 +448,45 @@ export const pricingApi = {
 };
 
 // ---------------------------------------------------------------
+// Custom Handmade Orders API
+// ---------------------------------------------------------------
+export type CustomOrderStatus = 'NEW' | 'QUOTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export interface CustomOrderRequest {
+  id: string;
+  requestNumber: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  category: string;
+  quantity: number;
+  budget: string;
+  timeline: string;
+  details: string;
+  status: CustomOrderStatus;
+  quotedPrice?: number | null;
+  adminNotes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const customOrdersApi = {
+  submit: async (payload: {
+    name: string;
+    email: string;
+    phone?: string;
+    category: string;
+    quantity: number;
+    budget: string;
+    timeline: string;
+    details: string;
+  }): Promise<CustomOrderRequest> => {
+    const res = await client.post<CustomOrderRequest>('/custom-orders', payload);
+    return res.data;
+  },
+};
+
+// ---------------------------------------------------------------
 // Public Storefront CMS API
 // ---------------------------------------------------------------
 export const cmsApi = {
@@ -615,6 +654,31 @@ export const adminApi = {
     phone: string
   ): Promise<{ sent: boolean; to?: string | null; reason?: string }> => {
     const res = await client.post('/admin/whatsapp/test', { phone });
+    return res.data;
+  },
+
+  /** GET /api/v1/admin/custom-orders */
+  getCustomOrders: async (): Promise<CustomOrderRequest[]> => {
+    const res = await client.get<CustomOrderRequest[]>('/admin/custom-orders');
+    return res.data;
+  },
+
+  /** PATCH /api/v1/admin/custom-orders/:id */
+  updateCustomOrder: async (
+    id: string,
+    payload: {
+      status?: CustomOrderStatus;
+      quotedPrice?: number | null;
+      adminNotes?: string | null;
+    }
+  ): Promise<CustomOrderRequest> => {
+    const res = await client.patch<CustomOrderRequest>(`/admin/custom-orders/${id}`, payload);
+    return res.data;
+  },
+
+  /** DELETE /api/v1/admin/custom-orders/:id */
+  deleteCustomOrder: async (id: string): Promise<{ deleted: boolean; id: string }> => {
+    const res = await client.delete<{ deleted: boolean; id: string }>(`/admin/custom-orders/${id}`);
     return res.data;
   },
 

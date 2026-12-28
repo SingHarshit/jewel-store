@@ -546,6 +546,9 @@ export default function Navbar() {
               <Link to="/admin?tab=orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Orders
               </Link>
+              <Link to="/admin?tab=custom-orders" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
+                Custom Orders
+              </Link>
               <Link to="/admin?tab=cms" className="text-[0.58rem] tracking-widest uppercase font-mono hover:opacity-70 transition-opacity whitespace-nowrap" style={{ color: 'var(--color-stone)' }}>
                 Storefront
               </Link>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowRight, Check, MessageCircle, Mail } from 'lucide-react';
+import { ArrowRight, Check, MessageCircle, Mail, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { customOrdersApi } from '../services/api';
 
 const CATEGORIES = [
   'Handmade Clothing',
@@ -25,11 +26,12 @@ export default function BespokePage() {
   const [timeline, setTimeline] = useState(TIMELINES[1]);
   const [details, setDetails] = useState('');
   const [error, setError] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [requestNumber, setRequestNumber] = useState<string | null>(null);
 
-  const buildSummaryMessage = () =>
+  const buildSummaryMessage = (refNo?: string | null) =>
     [
-      'Hi Heliora! I would like to request a custom handmade order:',
+      `Hi Heliora! Regarding custom order request ${refNo || ''}:`,
       '',
       `Name: ${name.trim()}`,
       `Phone: ${phone.trim() || 'Not provided'}`,
@@ -41,19 +43,41 @@ export default function BespokePage() {
       `Details / Colors / Size: ${details.trim()}`,
     ].join('\n');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !details.trim()) {
-      setError('Please enter your name, email, and what you would like made.');
+    if (!name.trim() || !email.trim() || details.trim().length < 5) {
+      setError('Please enter your name, email, and at least a short description of what you would like made.');
       return;
     }
+
     setError('');
-    setSubmitted(true);
+    setSubmitting(true);
+    try {
+      const created = await customOrdersApi.submit({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim() || undefined,
+        category,
+        quantity: Math.max(1, parseInt(quantity, 10) || 1),
+        budget,
+        timeline,
+        details: details.trim(),
+      });
+      setRequestNumber(created.requestNumber);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        'Could not save your request right now. Please try again or reach us on WhatsApp.';
+      setError(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  if (submitted) {
-    const waHref = `https://wa.me/917878894597?text=${encodeURIComponent(buildSummaryMessage())}`;
-    const mailHref = `mailto:Helioraelan.pvt.ltd@gmail.com?subject=${encodeURIComponent(`Custom Order Request — ${category} (${name.trim()})`)}&body=${encodeURIComponent(buildSummaryMessage())}`;
+  if (requestNumber) {
+    const waHref = `https://wa.me/917878894597?text=${encodeURIComponent(buildSummaryMessage(requestNumber))}`;
+    const mailHref = `mailto:Helioraelan.pvt.ltd@gmail.com?subject=${encodeURIComponent(`Custom Order ${requestNumber} — ${category}`)}&body=${encodeURIComponent(buildSummaryMessage(requestNumber))}`;
 
     return (
       <div className="max-w-xl mx-auto px-4 py-16 sm:py-24 text-center space-y-6 animate-fade-up">
@@ -63,11 +87,17 @@ export default function BespokePage() {
         >
           <Check size={28} />
         </div>
-        <h1 className="font-serif text-3xl sm:text-4xl" style={{ color: 'var(--color-espresso)', fontWeight: 500 }}>
-          Your request is ready to send!
-        </h1>
+        <div>
+          <p className="section-label mb-2" style={{ color: 'var(--color-champagne-dark)' }}>
+            Request Saved &bull; {requestNumber}
+          </p>
+          <h1 className="font-serif text-3xl sm:text-4xl" style={{ color: 'var(--color-espresso)', fontWeight: 500 }}>
+            We&rsquo;ve received your custom order!
+          </h1>
+        </div>
         <p className="text-sm leading-relaxed" style={{ color: 'var(--color-stone)' }}>
-          Send your brief straight to our Jaipur team on WhatsApp or Email so we can confirm availability, colors, pricing, and delivery timeline right away.
+          Your request is saved with our Jaipur team and a confirmation has been sent to <strong>{email}</strong>.
+          We&rsquo;ll reach out shortly with colors, pricing, and delivery timelines. Want to share reference photos? Send them on WhatsApp below!
         </p>
         <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
           <a
@@ -77,14 +107,14 @@ export default function BespokePage() {
             className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-white"
             style={{ backgroundColor: '#1E8E4E' }}
           >
-            <MessageCircle size={15} /> Send on WhatsApp
+            <MessageCircle size={15} /> Share Photos on WhatsApp
           </a>
           <a
             href={mailHref}
             className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-xs font-semibold uppercase tracking-wider border"
             style={{ borderColor: 'var(--color-espresso)', color: 'var(--color-espresso)' }}
           >
-            <Mail size={15} /> Send via Email
+            <Mail size={15} /> Email Us
           </a>
         </div>
         <div className="pt-4">
@@ -156,7 +186,7 @@ export default function BespokePage() {
               <input
                 type="number"
                 min={1}
-                max={500}
+                max={1000}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border text-sm outline-none focus:border-[var(--color-champagne)]"
@@ -228,10 +258,19 @@ export default function BespokePage() {
 
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-xs font-semibold uppercase tracking-[0.14em] transition-opacity hover:opacity-90"
+            disabled={submitting}
+            className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-xs font-semibold uppercase tracking-[0.14em] transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ backgroundColor: 'var(--color-espresso)', color: 'var(--color-alabaster)' }}
           >
-            Continue to Send Request <ArrowRight size={14} />
+            {submitting ? (
+              <>
+                <Loader2 size={14} className="animate-spin" /> Submitting Request...
+              </>
+            ) : (
+              <>
+                Submit Custom Order Request <ArrowRight size={14} />
+              </>
+            )}
           </button>
 
           <p className="text-[0.7rem] text-center" style={{ color: 'var(--color-stone)' }}>
