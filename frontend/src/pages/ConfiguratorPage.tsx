@@ -176,14 +176,14 @@ export default function ConfiguratorPage() {
           {categoryName}
         </Link>
         <span>/</span>
-        <span className="truncate max-w-[300px] sm:max-w-none" style={{ color: 'var(--color-espresso)' }}>
+        <span className="truncate max-w-[180px] sm:max-w-none" style={{ color: 'var(--color-espresso)' }}>
           {product.name}
         </span>
       </nav>
 
-      <div className="grid lg:grid-cols-2 gap-8 xl:gap-12 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 xl:gap-12 items-start">
         {/* Left: Sticky Full-Bleed Multi-Image Gallery */}
-        <div className="lg:sticky lg:top-24 self-start w-full">
+        <div className="lg:sticky lg:top-24 self-start w-full min-w-0">
           <ProductImageGallery
             images={galleryImages}
             activeIdx={activeImageIdx}
@@ -197,7 +197,7 @@ export default function ConfiguratorPage() {
         </div>
 
         {/* Right: Product Details & Add to Bag */}
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           <div className="space-y-4">
             <div className="flex items-center flex-wrap gap-2">
               <span
@@ -408,9 +408,9 @@ function ProductImageGallery({
   const activeUrl = images[safeIdx]?.url;
 
   return (
-    <div className="flex flex-col-reverse sm:flex-row gap-3 items-start w-full">
+    <div className="flex flex-col-reverse sm:flex-row gap-3 items-start w-full min-w-0">
       {images.length > 1 && (
-        <div className="flex sm:flex-col gap-2.5 overflow-x-auto sm:overflow-y-auto sm:max-h-[540px] flex-shrink-0 pb-1 sm:pb-0">
+        <div className="flex sm:flex-col gap-2.5 overflow-x-auto sm:overflow-y-auto sm:max-h-[540px] w-full sm:w-auto max-w-full no-scrollbar flex-shrink-0 pb-1 sm:pb-0">
           {images.map((img, idx) => {
             const isActive = safeIdx === idx;
             return (

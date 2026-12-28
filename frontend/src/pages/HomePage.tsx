@@ -199,9 +199,9 @@ export default function HomePage() {
           }}
         />
 
-        <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-14 grid md:grid-cols-2 gap-8 md:gap-12 items-center w-full py-10 sm:py-16 md:py-20">
+        <div className="max-w-screen-xl mx-auto px-4 sm:px-8 md:px-14 grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center w-full py-8 sm:py-14 md:py-20">
           {/* Left — copy */}
-          <div>
+          <div className="min-w-0 w-full">
             <p className="section-label mb-4 sm:mb-6" style={{ color: 'var(--color-champagne)' }}>
               Heliora · Handmade Marketplace
             </p>
@@ -254,15 +254,15 @@ export default function HomePage() {
 
           {/* Right — sliding category & product flashcards */}
           <div
-            className="relative flex flex-col items-center justify-center w-full"
+            className="relative flex flex-col items-center justify-center w-full min-w-0"
             onMouseEnter={() => setIsCarouselPaused(true)}
             onMouseLeave={() => setIsCarouselPaused(false)}
           >
             {currentSlide ? (
-              <div className="w-full max-w-[440px] sm:max-w-[470px]">
+              <div className="w-full min-w-0 max-w-full md:max-w-[470px]">
                 {/* Main Flashcard Stage */}
                 <div
-                  className="relative w-full rounded-xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.5)]"
+                  className="relative w-full rounded-xl overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.45)] touch-pan-y"
                   style={{
                     border: '1px solid rgba(197,168,128,0.32)',
                     backgroundColor: '#FAF9F6',
@@ -272,15 +272,17 @@ export default function HomePage() {
                     <motion.div
                       key={currentSlide.id}
                       custom={slideDirection}
-                      initial={{ opacity: 0, x: slideDirection > 0 ? 56 : -56 }}
+                      initial={{ opacity: 0, x: slideDirection > 0 ? 32 : -32 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: slideDirection > 0 ? -56 : 56 }}
-                      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                      exit={{ opacity: 0, x: slideDirection > 0 ? -32 : 32 }}
+                      transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                       onPanEnd={(_e, info) => {
-                        if (info.offset.x < -45) handleStepSlide(1);
-                        else if (info.offset.x > 45) handleStepSlide(-1);
+                        if (Math.abs(info.offset.x) > Math.abs(info.offset.y) && Math.abs(info.offset.x) > 40) {
+                          if (info.offset.x < 0) handleStepSlide(1);
+                          else handleStepSlide(-1);
+                        }
                       }}
-                      className="w-full cursor-pointer select-none"
+                      className="w-full min-w-0 cursor-pointer select-none"
                     >
                       <Link to={currentSlide.href} className="block group">
                         {/* Image area */}
@@ -357,15 +359,15 @@ export default function HomePage() {
 
                         {/* Flashcard Footer */}
                         <div
-                          className="px-5 py-4 flex items-center justify-between gap-4 border-t"
+                          className="px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-4 border-t"
                           style={{
                             backgroundColor: '#FAF9F6',
                             borderColor: 'var(--color-hairline)',
                           }}
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p
-                              className="truncate text-lg leading-snug"
+                              className="truncate text-[0.95rem] sm:text-lg leading-snug"
                               style={{
                                 fontFamily: 'var(--font-serif)',
                                 color: 'var(--color-espresso)',
@@ -374,7 +376,7 @@ export default function HomePage() {
                             >
                               {currentSlide.productName || currentSlide.categoryName}
                             </p>
-                            <div className="flex items-center gap-2.5 mt-0.5 flex-wrap">
+                            <div className="flex items-center gap-1.5 sm:gap-2.5 mt-0.5 flex-wrap">
                               {currentSlide.productPrice !== undefined && currentSlide.productPrice > 0 ? (
                                 <PriceDisplay
                                   price={currentSlide.productPrice}
@@ -385,7 +387,7 @@ export default function HomePage() {
                                 />
                               ) : (
                                 <span
-                                  className="text-[0.65rem] tracking-[0.12em] uppercase font-mono"
+                                  className="text-[0.62rem] sm:text-[0.65rem] tracking-[0.1em] uppercase font-mono"
                                   style={{ color: 'var(--color-stone)' }}
                                 >
                                   {currentSlide.productCount} {currentSlide.productCount === 1 ? 'Piece' : 'Pieces'}
@@ -393,7 +395,7 @@ export default function HomePage() {
                               )}
                               {currentSlide.productCount > 0 && currentSlide.productPrice !== undefined && currentSlide.productPrice > 0 && (
                                 <span
-                                  className="text-[0.62rem] tracking-[0.1em] uppercase font-mono"
+                                  className="hidden sm:inline text-[0.62rem] tracking-[0.1em] uppercase font-mono"
                                   style={{ color: 'var(--color-stone)' }}
                                 >
                                   · {currentSlide.productCount} in {currentSlide.categoryName}
@@ -403,13 +405,13 @@ export default function HomePage() {
                           </div>
 
                           <span
-                            className="flex-shrink-0 inline-flex items-center gap-1 px-3.5 py-2 rounded-md text-[0.62rem] tracking-[0.12em] uppercase font-mono transition-colors group-hover:opacity-90"
+                            className="flex-shrink-0 inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-md text-[0.58rem] sm:text-[0.62rem] tracking-[0.1em] sm:tracking-[0.12em] uppercase font-mono transition-colors group-hover:opacity-90"
                             style={{
                               backgroundColor: 'var(--color-espresso)',
                               color: 'var(--color-alabaster)',
                             }}
                           >
-                            Explore <ArrowRight size={12} />
+                            Explore <ArrowRight size={11} />
                           </span>
                         </div>
                       </Link>
@@ -426,14 +428,14 @@ export default function HomePage() {
                           handleStepSlide(-1);
                         }}
                         aria-label="Previous category slide"
-                        className="absolute left-3 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 cursor-pointer shadow-md"
+                        className="absolute left-2 sm:left-3 top-[40%] -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 cursor-pointer shadow-md"
                         style={{
                           backgroundColor: 'rgba(250,249,246,0.9)',
                           color: '#141413',
                           border: '1px solid rgba(20,20,19,0.12)',
                         }}
                       >
-                        <ChevronLeft size={18} />
+                        <ChevronLeft size={16} />
                       </button>
                       <button
                         type="button"
@@ -442,14 +444,14 @@ export default function HomePage() {
                           handleStepSlide(1);
                         }}
                         aria-label="Next category slide"
-                        className="absolute right-3 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 cursor-pointer shadow-md"
+                        className="absolute right-2 sm:right-3 top-[40%] -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all hover:scale-105 cursor-pointer shadow-md"
                         style={{
                           backgroundColor: 'rgba(250,249,246,0.9)',
                           color: '#141413',
                           border: '1px solid rgba(20,20,19,0.12)',
                         }}
                       >
-                        <ChevronRight size={18} />
+                        <ChevronRight size={16} />
                       </button>
                     </>
                   )}
@@ -457,7 +459,7 @@ export default function HomePage() {
 
                 {/* Progress Indicator Bars */}
                 {heroSlides.length > 1 && (
-                  <div className="flex items-center justify-center gap-2 mt-4">
+                  <div className="flex items-center justify-center flex-wrap gap-1.5 sm:gap-2 mt-3.5 sm:mt-4 max-w-full">
                     {heroSlides.map((slide, idx) => {
                       const isActive = idx === safeSlideIndex;
                       return (
@@ -466,9 +468,9 @@ export default function HomePage() {
                           type="button"
                           onClick={() => goToSlide(idx)}
                           aria-label={`Show ${slide.categoryName}`}
-                          className="h-1.5 rounded-full overflow-hidden transition-all duration-300 cursor-pointer"
+                          className="h-1.5 rounded-full overflow-hidden transition-all duration-300 cursor-pointer flex-shrink-0"
                           style={{
-                            width: isActive ? 32 : 10,
+                            width: isActive ? 24 : 8,
                             backgroundColor: isActive
                               ? 'rgba(197,168,128,0.35)'
                               : 'rgba(243,241,236,0.22)',
@@ -493,10 +495,10 @@ export default function HomePage() {
                   </div>
                 )}
 
-                {/* Quick-Jump Category Pills */}
+                {/* Quick-Jump Category Pills (horizontal swipe on mobile, wrapped center on desktop) */}
                 {activeCategories.length > 1 && (
                   <div
-                    className="flex items-center justify-center flex-wrap gap-2 mt-4"
+                    className="flex items-center justify-start md:justify-center flex-nowrap md:flex-wrap gap-2 mt-3.5 sm:mt-4 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1"
                     aria-label="Shop by category"
                   >
                     {activeCategories.map((cat) => {
@@ -507,7 +509,7 @@ export default function HomePage() {
                           key={cat.id}
                           type="button"
                           onClick={() => targetIndex >= 0 && goToSlide(targetIndex)}
-                          className="px-3 py-1 rounded-full text-[0.6rem] tracking-[0.12em] uppercase font-mono transition-all cursor-pointer"
+                          className="flex-shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-[0.58rem] sm:text-[0.6rem] tracking-[0.1em] sm:tracking-[0.12em] uppercase font-mono transition-all cursor-pointer"
                           style={{
                             backgroundColor: isSelected
                               ? 'var(--color-champagne)'
@@ -529,7 +531,7 @@ export default function HomePage() {
               </div>
             ) : (
               <div
-                className="relative w-full max-w-[440px] sm:max-w-[470px] aspect-square rounded-xl overflow-hidden flex items-center justify-center"
+                className="relative w-full min-w-0 max-w-full md:max-w-[470px] aspect-square rounded-xl overflow-hidden flex items-center justify-center"
                 style={{
                   border: '1px solid rgba(197,168,128,0.28)',
                   backgroundColor: 'rgba(197,168,128,0.05)',
@@ -781,7 +783,7 @@ export default function HomePage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="pt-7 sm:pt-10 grid md:grid-cols-2 gap-8 sm:gap-12"
+            className="pt-7 sm:pt-10 grid grid-cols-1 md:grid-cols-2 gap-8 sm:gap-12"
           >
             <div>
               <h3 className="text-4xl mb-4" style={{ fontFamily: 'var(--font-serif)', color: 'var(--color-alabaster)', fontWeight: 300 }}>

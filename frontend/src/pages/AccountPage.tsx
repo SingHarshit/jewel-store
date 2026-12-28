@@ -167,12 +167,12 @@ export default function AccountPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b mb-8 overflow-x-auto" style={{ borderColor: 'var(--color-hairline)' }}>
+      <div className="flex border-b mb-8 overflow-x-auto no-scrollbar" style={{ borderColor: 'var(--color-hairline)' }}>
         {TABS.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setTab(tab.id)}
-            className="flex-shrink-0 pb-3 px-1 mr-8 text-[0.72rem] tracking-widest uppercase font-mono transition-all"
+            className="flex-shrink-0 pb-3 px-1 mr-6 sm:mr-8 text-[0.72rem] tracking-widest uppercase font-mono transition-all"
             style={{
               borderBottom: `2px solid ${activeTab === tab.id ? 'var(--color-espresso)' : 'transparent'}`,
               marginBottom: '-1px',

@@ -166,7 +166,7 @@ export default function CollectionPage() {
       </div>
 
       {/* Sub-category pills */}
-      <div className="flex flex-wrap gap-2 mb-8">
+      <div className="flex flex-nowrap sm:flex-wrap gap-2 mb-6 sm:mb-8 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
         {subCategories.map((sc) => {
           const isCurrent =
             (sc.slug === 'all' && category === 'all') ||
@@ -176,7 +176,7 @@ export default function CollectionPage() {
             <Link
               key={sc.href}
               to={sc.href}
-              className="px-4 py-2 text-[0.7rem] tracking-widest uppercase font-mono transition-all border"
+              className="flex-shrink-0 whitespace-nowrap px-3.5 sm:px-4 py-1.5 sm:py-2 text-[0.65rem] sm:text-[0.7rem] tracking-widest uppercase font-mono transition-all border rounded-full sm:rounded-none"
               style={{
                 borderColor: isCurrent ? 'var(--color-espresso)' : 'var(--color-hairline)',
                 backgroundColor: isCurrent ? 'var(--color-espresso)' : 'transparent',
