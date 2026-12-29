@@ -16,6 +16,7 @@ import { useJewelryStore } from '../../store/useJewelryStore';
 import { ordersApi, isMockToken } from '../../services/api';
 import { formatPrice, formatBNPL } from '../../utils/pricingEngine';
 import { openRazorpayCheckout } from '../../utils/razorpay';
+import GoogleMapLocationPicker, { type SelectedMapLocation } from './GoogleMapLocationPicker';
 import type { ShippingAddress, PaymentMethod } from '../../types/jewelry';
 
 export default function CheckoutModal() {
@@ -48,8 +49,19 @@ export default function CheckoutModal() {
   const [state, setState] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [country, setCountry] = useState('India');
+  const [mapLocation, setMapLocation] = useState<SelectedMapLocation | null>(null);
   const [orderNotes, setOrderNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('RAZORPAY');
+
+  const handleMapLocationChange = (loc: SelectedMapLocation | null) => {
+    setMapLocation(loc);
+    if (!loc) return;
+    if (loc.street) setStreet(loc.street);
+    if (loc.city) setCity(loc.city);
+    if (loc.state) setState(loc.state);
+    if (loc.postalCode) setPostalCode(loc.postalCode);
+    if (loc.country) setCountry(loc.country);
+  };
 
   // Sync name & email from authenticated user
   useEffect(() => {
@@ -148,6 +160,15 @@ export default function CheckoutModal() {
       name: trimmedName,
       line1: trimmedStreet,
       postcode: trimmedPostal,
+      ...(mapLocation
+        ? {
+            ...(Number.isFinite(mapLocation.latitude) && (mapLocation.latitude !== 0 || mapLocation.longitude !== 0)
+              ? { latitude: mapLocation.latitude, longitude: mapLocation.longitude }
+              : {}),
+            mapAddress: mapLocation.mapAddress,
+            googleMapsUrl: mapLocation.googleMapsUrl,
+          }
+        : {}),
     };
 
     try {
@@ -449,6 +470,13 @@ export default function CheckoutModal() {
                           required
                         />
                       </div>
+                    </div>
+
+                    <div className="mt-5">
+                      <GoogleMapLocationPicker
+                        value={mapLocation}
+                        onChange={handleMapLocationChange}
+                      />
                     </div>
                   </div>
 

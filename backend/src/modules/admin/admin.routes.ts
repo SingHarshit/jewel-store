@@ -15,7 +15,11 @@ import {
   createCategorySchema,
   updateCategorySchema,
   createProductSchema,
-  updateProductSchema
+  updateProductSchema,
+  updateOrderReturnOptionsSchema,
+  updateReturnRequestSchema,
+  sendReturnEmailSchema,
+  sendOrderCustomEmailSchema
 } from './admin.schema.js';
 
 export const adminRoutes = Router();
@@ -45,8 +49,23 @@ adminRoutes.patch('/pricing', adminPricingController.update);
 // Order Pipeline & Stages
 adminRoutes.get('/orders', adminOrdersController.getAll);
 adminRoutes.patch('/orders/:id/stage', adminOrdersController.updateStage);
+adminRoutes.patch(
+  '/orders/:id/return-options',
+  validate(updateOrderReturnOptionsSchema),
+  adminOrdersController.updateReturnOptions
+);
 adminRoutes.post('/orders/:id/resend-email', adminOrdersController.resendEmail);
+adminRoutes.post(
+  '/orders/:id/send-email',
+  validate(sendOrderCustomEmailSchema),
+  adminOrdersController.sendCustomOrderEmail
+);
 adminRoutes.post('/orders/:id/resend-whatsapp', adminOrdersController.resendWhatsApp);
+
+// Returns Management & Update Emails
+adminRoutes.get('/returns', adminOrdersController.getAllReturns);
+adminRoutes.patch('/returns/:id', validate(updateReturnRequestSchema), adminOrdersController.updateReturn);
+adminRoutes.post('/returns/:id/send-email', validate(sendReturnEmailSchema), adminOrdersController.sendReturnEmail);
 adminRoutes.get('/email/status', adminOrdersController.emailStatus);
 adminRoutes.post('/email/test', adminOrdersController.sendTestEmail);
 adminRoutes.get('/whatsapp/status', adminOrdersController.whatsappStatus);

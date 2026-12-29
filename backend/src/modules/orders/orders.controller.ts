@@ -95,6 +95,12 @@ export const ordersController = {
     res.status(200).json(result);
   }),
 
+  requestReturn: asyncHandler(async (req, res) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await ordersService.createReturnRequest(id, req.user!.id, req.body);
+    res.status(201).json(result);
+  }),
+
   webhook: asyncHandler(async (req, res) => {
     const signature = req.headers['x-razorpay-signature'] as string | undefined;
     const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body));

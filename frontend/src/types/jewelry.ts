@@ -123,6 +123,7 @@ export interface JewelryProduct {
   tags: string[];
   isNew?: boolean;
   isBestseller?: boolean;
+  isReturnable?: boolean;
   isActive?: boolean;
   imagePlaceholderColor: string; // for SVG bg tint
 }
@@ -137,6 +138,7 @@ export interface CartItem {
   productSlug?: string;
   imageUrl?: string;
   isConfigurable?: boolean;
+  isReturnable?: boolean;
   config: JewelryConfig;
   selectedOptions?: Record<string, string>;
   sku: string;
@@ -219,6 +221,63 @@ export interface PaymentTransaction {
   updatedAt: string;
 }
 
+export type ReturnStatus =
+  | 'REQUESTED'
+  | 'CONFIRMED'
+  | 'PICKUP_SCHEDULED'
+  | 'PICKED_UP'
+  | 'RECEIVED'
+  | 'REFUNDED'
+  | 'REJECTED';
+
+export interface ReturnEmailLog {
+  sentAt: string;
+  type: 'CONFIRMATION' | 'UPDATE';
+  status?: ReturnStatus;
+  subject: string;
+  message: string;
+  recipient?: string | null;
+  sent: boolean;
+  storeEmailSent?: boolean;
+  reason?: string | null;
+  sentBy?: string;
+}
+
+export interface ReturnRequestItem {
+  itemIndex?: number;
+  itemId?: string;
+  productId?: string;
+  productName: string;
+  sku?: string;
+  quantity: number;
+  priceUSD: number;
+  selectedOptions?: Record<string, string>;
+}
+
+export interface ReturnRequest {
+  id: string;
+  returnNumber: string;
+  orderId: string;
+  orderNumber?: string | null;
+  currency?: string;
+  shippingAddress?: ShippingAddress | Address | Record<string, any> | null;
+  userId?: string;
+  user?: {
+    id: string;
+    email: string;
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
+  items: ReturnRequestItem[];
+  reason: string;
+  notes?: string | null;
+  status: ReturnStatus;
+  adminNotes?: string | null;
+  emailLogs?: ReturnEmailLog[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ShippingAddress {
   fullName: string;
   phone?: string;
@@ -231,6 +290,10 @@ export interface ShippingAddress {
   line1?: string;
   line2?: string;
   postcode?: string;
+  latitude?: number;
+  longitude?: number;
+  mapAddress?: string;
+  googleMapsUrl?: string;
 }
 
 export interface Order {
@@ -269,6 +332,7 @@ export interface Order {
   cadRenderApproved?: boolean;
   cadRenderUrl?: string;
   transactions?: PaymentTransaction[];
+  returnRequests?: ReturnRequest[];
 }
 
 export interface CheckoutPayload {
@@ -444,6 +508,7 @@ export interface AdminProductInput {
   isActive: boolean;
   isNew?: boolean;
   isBestseller?: boolean;
+  isReturnable?: boolean;
   tags: string[];
 }
 

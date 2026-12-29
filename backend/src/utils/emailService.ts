@@ -411,6 +411,12 @@ export async function sendOrderConfirmationEmail(
   const postalCode = String(addr.postalCode || addr.postcode || '').trim();
   const country = String(addr.country || 'India').trim();
   const fullAddressLine = [street, city, state, postalCode, country].filter(Boolean).join(', ');
+  const mapLat = typeof addr.latitude === 'number' && Number.isFinite(addr.latitude) ? addr.latitude : null;
+  const mapLng = typeof addr.longitude === 'number' && Number.isFinite(addr.longitude) ? addr.longitude : null;
+  const googleMapsUrl =
+    String(addr.googleMapsUrl || '').trim() ||
+    (mapLat !== null && mapLng !== null ? `https://www.google.com/maps?q=${mapLat},${mapLng}` : '');
+  const mapAddress = String(addr.mapAddress || '').trim();
 
   const placedDate = formatIst(order.placedAt);
   const formattedTotal = formatAmount(order.totalAmount, order.currency);
@@ -516,6 +522,8 @@ export async function sendOrderConfirmationEmail(
               ${detailRow('Street Address', escapeHtml(street || 'Not provided'))}
               ${detailRow('City / State / PIN', escapeHtml([city, state, postalCode].filter(Boolean).join(', ') || 'Not provided'))}
               ${detailRow('Country', escapeHtml(country))}
+              ${mapAddress ? detailRow('Google Map Pin Address', escapeHtml(mapAddress)) : ''}
+              ${googleMapsUrl ? detailRow('Live Map Location', `<a href="${escapeHtml(googleMapsUrl)}" target="_blank" rel="noopener noreferrer" style="color:#146c3b;font-weight:700;text-decoration:underline;">Open in Google Maps</a>${mapLat !== null && mapLng !== null ? ` <span style="color:#6e6a63;font-size:11px;">(${mapLat.toFixed(5)}, ${mapLng.toFixed(5)})</span>` : ''}`) : ''}
               ${detailRow('Place of Supply', escapeHtml(gst.placeOfSupply))}
             </table>
           </div>
@@ -595,6 +603,8 @@ export async function sendOrderConfirmationEmail(
     `Phone: ${customerPhone}`,
     `Delivery Email: ${customerEmail || 'Not provided'}`,
     `Address: ${fullAddressLine || 'Not provided'}`,
+    ...(mapAddress ? [`Map Address: ${mapAddress}`] : []),
+    ...(googleMapsUrl ? [`Google Maps Location: ${googleMapsUrl}`] : []),
     `Place of Supply: ${gst.placeOfSupply}`,
     '',
     'ORDER, PAYMENT & TAX DETAILS',
@@ -955,5 +965,503 @@ export async function sendCustomOrderEmails(req: CustomOrderEmailInput): Promise
     } catch (err: any) {
       console.error(`[EmailService] Failed custom order customer email for ${req.requestNumber}:`, formatSmtpError(err, cfg));
     }
+  }
+}
+
+// ── Return Order Emails ──────────────────────────────────────
+
+export interface ReturnEmailItem {
+  productName?: string;
+  productId?: string;
+  sku?: string;
+  quantity?: number;
+  priceUSD?: number;
+  selectedOptions?: Record<string, any>;
+}
+
+export interface ReturnConfirmationEmailInput {
+  returnNumber: string;
+  orderNumber: string;
+  currency: string;
+  status: string;
+  reason: string;
+  notes?: string | null;
+  requestedAt: string;
+  items: ReturnEmailItem[];
+  customer?: {
+    id?: string | null;
+    email?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
+  shippingAddress?: Record<string, any> | null;
+}
+
+export interface ReturnEmailDispatchResult {
+  sent: boolean;
+  storeEmailSent?: boolean;
+  customerEmailSent?: boolean;
+  recipient?: string | null;
+  storeRecipient?: string;
+  reason?: string;
+}
+
+function buildReturnItemsHtml(items: ReturnEmailItem[], currency: string) {
+  return items
+    .map((item) => {
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const unitPrice = Number(item.priceUSD || 0);
+      const opts =
+        item.selectedOptions && typeof item.selectedOptions === 'object'
+          ? Object.entries(item.selectedOptions)
+              .filter(([, v]) => String(v ?? '').trim() !== '')
+              .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`)
+              .join(' &middot; ')
+          : '';
+      return `
+        <tr>
+          <td style="padding:10px;border-bottom:1px solid #eceae3;font-size:13px;color:#141413;">
+            <strong>${escapeHtml(item.productName || item.sku || item.productId || 'Item')}</strong>
+            ${item.sku ? `<div style="font-size:11px;color:#6e6a63;margin-top:2px;">SKU: ${escapeHtml(item.sku)}</div>` : ''}
+            ${opts ? `<div style="font-size:11px;color:#8a6f45;margin-top:2px;">${opts}</div>` : ''}
+          </td>
+          <td style="padding:10px;border-bottom:1px solid #eceae3;text-align:center;font-size:13px;color:#141413;">${qty}</td>
+          <td style="padding:10px;border-bottom:1px solid #eceae3;text-align:right;font-size:13px;color:#141413;white-space:nowrap;">${escapeHtml(formatAmount(unitPrice * qty, currency))}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+export async function sendReturnConfirmationEmail(
+  input: ReturnConfirmationEmailInput
+): Promise<ReturnEmailDispatchResult> {
+  const cfg = getResolvedSmtpConfig();
+  const storeEmail = cfg.notificationEmail;
+
+  if (!cfg.user || !cfg.pass) {
+    console.warn(`[EmailService] SMTP not configured; skipped return confirmation email for ${input.returnNumber}`);
+    return {
+      sent: false,
+      storeEmailSent: false,
+      customerEmailSent: false,
+      reason: 'SMTP credentials not configured inside backend container'
+    };
+  }
+
+  const transporter = getTransporter();
+  const addr = input.shippingAddress ?? {};
+  const accountFullName = [input.customer?.firstName, input.customer?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  const customerName = String(addr.fullName || addr.name || '').trim() || accountFullName || 'Valued Customer';
+  const accountEmail = cleanEnvValue(String(input.customer?.email || ''));
+  const shippingEmail = cleanEnvValue(String(addr.email || ''));
+  const customerEmail =
+    (shippingEmail && isValidEmail(shippingEmail) ? shippingEmail : '') ||
+    (accountEmail && isValidEmail(accountEmail) ? accountEmail : '');
+  const phone = String(addr.phone || '').trim() || 'Not provided';
+  const street = String(addr.street || addr.line1 || '').trim();
+  const city = String(addr.city || '').trim();
+  const state = String(addr.state || '').trim();
+  const postalCode = String(addr.postalCode || addr.postcode || '').trim();
+  const country = String(addr.country || 'India').trim();
+  const fullAddress = [street, city, state, postalCode, country].filter(Boolean).join(', ');
+  const mapLat = typeof addr.latitude === 'number' && Number.isFinite(addr.latitude) ? addr.latitude : null;
+  const mapLng = typeof addr.longitude === 'number' && Number.isFinite(addr.longitude) ? addr.longitude : null;
+  const googleMapsUrl =
+    String(addr.googleMapsUrl || '').trim() ||
+    (mapLat !== null && mapLng !== null ? `https://www.google.com/maps?q=${mapLat},${mapLng}` : '');
+
+  const requestedDate = formatIst(input.requestedAt);
+  const itemsHtml = buildReturnItemsHtml(input.items, input.currency || 'INR');
+  const itemsText = input.items
+    .map((item) => {
+      const qty = Math.max(1, Number(item.quantity || 1));
+      return `- ${item.productName || item.sku || item.productId || 'Item'} x${qty} (${formatAmount(Number(item.priceUSD || 0) * qty, input.currency || 'INR')})`;
+    })
+    .join('\n');
+
+  const customerHtml = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px 16px;color:#141413;">
+      <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;border-radius:4px;overflow:hidden;">
+        <div style="background:#141413;padding:26px 28px;color:#f3f1ec;">
+          <div style="font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:#c5a880;font-weight:700;">${escapeHtml(HELIORA_SELLER.brandName)} &middot; Return Confirmed</div>
+          <h1 style="margin:8px 0 6px;font-size:22px;font-weight:400;color:#ffffff;">Your return has been confirmed</h1>
+          <div style="font-size:12px;color:#c9c5bc;">Return Ref: <strong style="color:#f3f1ec;">${escapeHtml(input.returnNumber)}</strong> &middot; Order ${escapeHtml(input.orderNumber)}</div>
+        </div>
+        <div style="padding:26px 28px;">
+          <p style="margin:0 0 16px;font-size:14px;color:#2b2926;">Hi ${escapeHtml(customerName)},</p>
+          <div style="background:#f0fbf4;border:1px solid #bce5cc;border-radius:6px;padding:18px 20px;margin-bottom:22px;">
+            <div style="font-size:14px;font-weight:700;color:#146c3b;margin-bottom:6px;">
+              &#10003; Return Confirmed &mdash; Pickup Partner Will Contact You in 4 to 5 Days
+            </div>
+            <div style="font-size:13px;color:#2c5e41;line-height:1.55;">
+              Your return request for order <strong>${escapeHtml(input.orderNumber)}</strong> has been confirmed. Our delivery partner will contact you in the next <strong>4 to 5 days</strong> to schedule pickup from your address. Please keep the item(s) unused and securely packed in their original packaging.
+            </div>
+          </div>
+
+          <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 10px;">Items Being Returned</h2>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+            <thead>
+              <tr style="background:#faf9f6;text-align:left;">
+                <th style="padding:8px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;color:#46433e;">Item</th>
+                <th style="padding:8px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;color:#46433e;text-align:center;">Qty</th>
+                <th style="padding:8px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;color:#46433e;text-align:right;">Value</th>
+              </tr>
+            </thead>
+            <tbody>${itemsHtml}</tbody>
+          </table>
+
+          <div style="background:#faf9f6;border:1px solid #eceae3;padding:14px 16px;font-size:12px;line-height:1.6;color:#2b2926;margin-bottom:18px;">
+            <div><strong>Reason:</strong> ${escapeHtml(input.reason)}</div>
+            ${input.notes ? `<div><strong>Notes:</strong> ${escapeHtml(input.notes)}</div>` : ''}
+            <div><strong>Pickup Address:</strong> ${escapeHtml(fullAddress || 'Not provided')}</div>
+            <div><strong>Contact Phone:</strong> ${escapeHtml(phone)}</div>
+            <div><strong>Requested On:</strong> ${escapeHtml(requestedDate)}</div>
+          </div>
+
+          <p style="margin:0 0 18px;font-size:12px;color:#6e6a63;line-height:1.6;">
+            We will send you email updates as your return progresses through pickup, inspection, and refund.
+          </p>
+
+          <div style="text-align:center;margin:22px 0;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/account?tab=orders" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:11px 26px;font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;border-radius:4px;">
+              View My Orders
+            </a>
+          </div>
+
+          <div style="border-top:1px solid #e6e4dd;padding-top:14px;font-size:11px;color:#6e6a63;text-align:center;line-height:1.6;">
+            Questions? Reply to this email or write to <a href="mailto:${escapeHtml(storeEmail)}" style="color:#8a6f45;font-weight:600;">${escapeHtml(storeEmail)}</a><br/>
+            <strong>${escapeHtml(HELIORA_SELLER.legalName)}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const customerText = [
+    `Hi ${customerName},`,
+    '',
+    `Your return request (${input.returnNumber}) for order ${input.orderNumber} has been CONFIRMED.`,
+    '',
+    'PICKUP TIMELINE: Our delivery partner will contact you in the next 4 to 5 days to arrange pickup.',
+    'Please keep the item(s) unused and securely packed in their original packaging.',
+    '',
+    'ITEMS BEING RETURNED:',
+    itemsText,
+    '',
+    `Reason: ${input.reason}`,
+    ...(input.notes ? [`Notes: ${input.notes}`] : []),
+    `Pickup Address: ${fullAddress || 'Not provided'}`,
+    `Phone: ${phone}`,
+    '',
+    `We will email you updates regarding your return status.`,
+    `Need help? Reply to ${storeEmail}`,
+    `— Team ${HELIORA_SELLER.brandName}`
+  ].join('\n');
+
+  const storeHtml = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px 16px;color:#141413;">
+      <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;border-radius:4px;overflow:hidden;">
+        <div style="background:#141413;padding:22px 26px;color:#f3f1ec;">
+          <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#c5a880;font-weight:700;">${escapeHtml(HELIORA_SELLER.legalName)} &middot; Return Request Confirmed</div>
+          <h1 style="margin:6px 0 2px;font-size:20px;font-weight:600;color:#ffffff;">${escapeHtml(input.returnNumber)} (Order ${escapeHtml(input.orderNumber)})</h1>
+          <div style="font-size:12px;color:#c9c5bc;">Submitted ${escapeHtml(requestedDate)}</div>
+        </div>
+        <div style="padding:22px 26px;">
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
+            ${detailRow('Customer Name', `<strong>${escapeHtml(customerName)}</strong>`)}
+            ${detailRow('Customer Email', customerEmail ? `<a href="mailto:${escapeHtml(customerEmail)}" style="color:#141413;">${escapeHtml(customerEmail)}</a>` : 'Not provided')}
+            ${detailRow('Phone', phone !== 'Not provided' ? `<a href="tel:${escapeHtml(phone)}" style="color:#141413;">${escapeHtml(phone)}</a>` : 'Not provided')}
+            ${detailRow('Pickup Address', escapeHtml(fullAddress || 'Not provided'))}
+            ${googleMapsUrl ? detailRow('Google Maps Pin', `<a href="${escapeHtml(googleMapsUrl)}" target="_blank" rel="noopener noreferrer" style="color:#146c3b;font-weight:700;">Open Pickup Location in Google Maps</a>`) : ''}
+            ${detailRow('Reason', escapeHtml(input.reason))}
+            ${input.notes ? detailRow('Customer Notes', escapeHtml(input.notes)) : ''}
+            ${detailRow('Status', escapeHtml(input.status), false, '#146c3b')}
+          </table>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+            <thead>
+              <tr style="background:#faf9f6;text-align:left;">
+                <th style="padding:8px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;color:#46433e;">Item</th>
+                <th style="padding:8px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;color:#46433e;text-align:center;">Qty</th>
+                <th style="padding:8px 10px;border-top:1px solid #d0cec8;border-bottom:1px solid #d0cec8;font-size:11px;text-transform:uppercase;color:#46433e;text-align:right;">Value</th>
+              </tr>
+            </thead>
+            <tbody>${itemsHtml}</tbody>
+          </table>
+          <div style="text-align:center;margin-top:20px;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/admin?tab=returns" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:11px 24px;font-size:12px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;border-radius:4px;">
+              Manage Return in Admin
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let customerEmailSent = false;
+  let storeEmailSent = false;
+  const errors: string[] = [];
+
+  try {
+    await sendWithRetry(
+      transporter,
+      {
+        from: cfg.from,
+        to: storeEmail,
+        replyTo: customerEmail || undefined,
+        subject: `Return Confirmed: ${input.returnNumber} (Order ${input.orderNumber}) — ${customerName}`,
+        text: `RETURN CONFIRMED ${input.returnNumber}\nOrder: ${input.orderNumber}\nCustomer: ${customerName} (${customerEmail || 'N/A'}, ${phone})\nPickup Address: ${fullAddress}\n${googleMapsUrl ? `Google Maps: ${googleMapsUrl}\n` : ''}Reason: ${input.reason}\n${input.notes ? `Notes: ${input.notes}\n` : ''}\nItems:\n${itemsText}`,
+        html: storeHtml
+      },
+      `return-store:${input.returnNumber}`
+    );
+    storeEmailSent = true;
+  } catch (err: any) {
+    errors.push(`Store email: ${formatSmtpError(err, cfg)}`);
+    console.error(`[EmailService] Failed return store email for ${input.returnNumber}:`, formatSmtpError(err, cfg));
+  }
+
+  if (customerEmail) {
+    try {
+      await sendWithRetry(
+        transporter,
+        {
+          from: cfg.from,
+          to: customerEmail,
+          replyTo: storeEmail,
+          subject: `Return Confirmed: ${input.returnNumber} — Pickup Partner Will Contact You in 4–5 Days | Heliora`,
+          text: customerText,
+          html: customerHtml
+        },
+        `return-customer:${input.returnNumber}`
+      );
+      customerEmailSent = true;
+    } catch (err: any) {
+      errors.push(`Customer email: ${formatSmtpError(err, cfg)}`);
+      console.error(`[EmailService] Failed return customer email for ${input.returnNumber}:`, formatSmtpError(err, cfg));
+    }
+  } else {
+    errors.push('No valid customer email found on order');
+  }
+
+  return {
+    sent: customerEmailSent || storeEmailSent,
+    storeEmailSent,
+    customerEmailSent,
+    recipient: customerEmail || null,
+    storeRecipient: storeEmail,
+    ...(errors.length > 0 ? { reason: errors.join(' | ') } : {})
+  };
+}
+
+export interface ReturnUpdateEmailInput {
+  returnNumber: string;
+  orderNumber: string;
+  status: string;
+  subject: string;
+  message: string;
+  customerEmail: string;
+  customerName: string;
+  items: ReturnEmailItem[];
+  currency: string;
+}
+
+export async function sendReturnUpdateEmail(
+  input: ReturnUpdateEmailInput
+): Promise<ReturnEmailDispatchResult> {
+  const cfg = getResolvedSmtpConfig();
+  const storeEmail = cfg.notificationEmail;
+
+  if (!cfg.user || !cfg.pass) {
+    return {
+      sent: false,
+      customerEmailSent: false,
+      recipient: input.customerEmail,
+      reason: 'SMTP credentials not configured inside backend container'
+    };
+  }
+
+  if (!isValidEmail(input.customerEmail)) {
+    return {
+      sent: false,
+      customerEmailSent: false,
+      recipient: input.customerEmail,
+      reason: `Invalid customer email address: ${input.customerEmail}`
+    };
+  }
+
+  const transporter = getTransporter();
+  const itemsHtml = buildReturnItemsHtml(input.items, input.currency || 'INR');
+  const statusLabel = input.status.replace(/_/g, ' ');
+  const messageHtml = escapeHtml(input.message).replace(/\r?\n/g, '<br/>');
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px 16px;color:#141413;">
+      <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;border-radius:4px;overflow:hidden;">
+        <div style="background:#141413;padding:24px 28px;color:#f3f1ec;">
+          <div style="font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:#c5a880;font-weight:700;">${escapeHtml(HELIORA_SELLER.brandName)} &middot; Return Update</div>
+          <h1 style="margin:6px 0 4px;font-size:21px;font-weight:400;color:#ffffff;">${escapeHtml(input.returnNumber)} &mdash; ${escapeHtml(statusLabel)}</h1>
+          <div style="font-size:12px;color:#c9c5bc;">Order ${escapeHtml(input.orderNumber)}</div>
+        </div>
+        <div style="padding:26px 28px;">
+          <p style="margin:0 0 14px;font-size:14px;color:#2b2926;">Hi ${escapeHtml(input.customerName || 'Valued Customer')},</p>
+          <div style="background:#faf9f6;border-left:3px solid #c5a880;padding:16px 18px;font-size:13px;line-height:1.65;color:#2b2926;margin-bottom:20px;">
+            ${messageHtml}
+          </div>
+          <div style="margin-bottom:14px;font-size:12px;color:#46433e;">
+            <strong>Current Return Status:</strong> <span style="color:#146c3b;font-weight:700;">${escapeHtml(statusLabel)}</span>
+          </div>
+          ${input.items.length > 0 ? `
+            <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 8px;">Return Items</h2>
+            <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+              <tbody>${itemsHtml}</tbody>
+            </table>
+          ` : ''}
+          <div style="text-align:center;margin:22px 0;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/account?tab=orders" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:11px 26px;font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;border-radius:4px;">
+              View My Orders
+            </a>
+          </div>
+          <div style="border-top:1px solid #e6e4dd;padding-top:14px;font-size:11px;color:#6e6a63;text-align:center;line-height:1.6;">
+            Need help? Reply to this email or write to <a href="mailto:${escapeHtml(storeEmail)}" style="color:#8a6f45;font-weight:600;">${escapeHtml(storeEmail)}</a><br/>
+            <strong>${escapeHtml(HELIORA_SELLER.legalName)}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    await sendWithRetry(
+      transporter,
+      {
+        from: cfg.from,
+        to: input.customerEmail,
+        replyTo: storeEmail,
+        subject: input.subject,
+        text: `Hi ${input.customerName || 'Valued Customer'},\n\nReturn Update for ${input.returnNumber} (Order ${input.orderNumber})\nStatus: ${statusLabel}\n\n${input.message}\n\nNeed help? Reply to ${storeEmail}\n— Team ${HELIORA_SELLER.brandName}`,
+        html
+      },
+      `return-update:${input.returnNumber}`
+    );
+    return {
+      sent: true,
+      customerEmailSent: true,
+      recipient: input.customerEmail
+    };
+  } catch (err: any) {
+    const reason = formatSmtpError(err, cfg);
+    console.error(`[EmailService] Failed return update email for ${input.returnNumber}:`, reason);
+    return {
+      sent: false,
+      customerEmailSent: false,
+      recipient: input.customerEmail,
+      reason
+    };
+  }
+}
+
+export interface CustomerOrderEmailInput {
+  orderNumber: string;
+  subject: string;
+  message: string;
+  customerEmail: string;
+  customerName: string;
+  items?: ReturnEmailItem[];
+  currency?: string;
+}
+
+export async function sendCustomerOrderUpdateEmail(
+  input: CustomerOrderEmailInput
+): Promise<ReturnEmailDispatchResult> {
+  const cfg = getResolvedSmtpConfig();
+  const storeEmail = cfg.notificationEmail;
+
+  if (!cfg.user || !cfg.pass) {
+    return {
+      sent: false,
+      customerEmailSent: false,
+      recipient: input.customerEmail,
+      reason: 'SMTP credentials not configured inside backend container'
+    };
+  }
+
+  if (!isValidEmail(input.customerEmail)) {
+    return {
+      sent: false,
+      customerEmailSent: false,
+      recipient: input.customerEmail,
+      reason: `Invalid customer email address: ${input.customerEmail}`
+    };
+  }
+
+  const transporter = getTransporter();
+  const items = Array.isArray(input.items) ? input.items : [];
+  const itemsHtml = items.length > 0 ? buildReturnItemsHtml(items, input.currency || 'INR') : '';
+  const messageHtml = escapeHtml(input.message).replace(/\r?\n/g, '<br/>');
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f3f1ec;padding:24px 16px;color:#141413;">
+      <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e6e4dd;border-radius:4px;overflow:hidden;">
+        <div style="background:#141413;padding:24px 28px;color:#f3f1ec;">
+          <div style="font-size:10px;letter-spacing:2.2px;text-transform:uppercase;color:#c5a880;font-weight:700;">${escapeHtml(HELIORA_SELLER.brandName)} &middot; Order Update</div>
+          <h1 style="margin:6px 0 4px;font-size:21px;font-weight:400;color:#ffffff;">${escapeHtml(input.subject)}</h1>
+          <div style="font-size:12px;color:#c9c5bc;">Order ${escapeHtml(input.orderNumber)}</div>
+        </div>
+        <div style="padding:26px 28px;">
+          <p style="margin:0 0 14px;font-size:14px;color:#2b2926;">Hi ${escapeHtml(input.customerName || 'Valued Customer')},</p>
+          <div style="background:#faf9f6;border-left:3px solid #c5a880;padding:16px 18px;font-size:13px;line-height:1.65;color:#2b2926;margin-bottom:20px;">
+            ${messageHtml}
+          </div>
+          ${itemsHtml ? `
+            <h2 style="font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8a6f45;margin:0 0 8px;">Order Items</h2>
+            <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+              <tbody>${itemsHtml}</tbody>
+            </table>
+          ` : ''}
+          <div style="text-align:center;margin:22px 0;">
+            <a href="https://${escapeHtml(HELIORA_SELLER.website)}/account?tab=orders" style="display:inline-block;background:#141413;color:#f3f1ec;text-decoration:none;padding:11px 26px;font-size:12px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;border-radius:4px;">
+              View My Order
+            </a>
+          </div>
+          <div style="border-top:1px solid #e6e4dd;padding-top:14px;font-size:11px;color:#6e6a63;text-align:center;line-height:1.6;">
+            Need help? Reply to this email or write to <a href="mailto:${escapeHtml(storeEmail)}" style="color:#8a6f45;font-weight:600;">${escapeHtml(storeEmail)}</a><br/>
+            <strong>${escapeHtml(HELIORA_SELLER.legalName)}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    await sendWithRetry(
+      transporter,
+      {
+        from: cfg.from,
+        to: input.customerEmail,
+        replyTo: storeEmail,
+        subject: input.subject,
+        text: `Hi ${input.customerName || 'Valued Customer'},\n\nUpdate regarding your order ${input.orderNumber}:\n\n${input.message}\n\nView your order: https://${HELIORA_SELLER.website}/account?tab=orders\nNeed help? Reply to ${storeEmail}\n— Team ${HELIORA_SELLER.brandName}`,
+        html
+      },
+      `order-custom-email:${input.orderNumber}`
+    );
+    return {
+      sent: true,
+      customerEmailSent: true,
+      recipient: input.customerEmail
+    };
+  } catch (err: any) {
+    const reason = formatSmtpError(err, cfg);
+    console.error(`[EmailService] Failed custom order email for ${input.orderNumber}:`, reason);
+    return {
+      sent: false,
+      customerEmailSent: false,
+      recipient: input.customerEmail,
+      reason
+    };
   }
 }

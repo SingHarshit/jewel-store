@@ -7,7 +7,7 @@ import {
   DollarSign, Gem, Scissors, ArrowRight, ArrowUpRight, CheckCircle, ChevronRight,
   ChevronUp, ChevronDown, ListChecks, Mail, MessageCircle, RefreshCw, MapPin, Phone,
   Shield, Truck, FlaskConical, Settings, Eye, Upload, Sparkles,
-  BarChart3, Users, Star, CreditCard, Menu,
+  BarChart3, Users, Star, CreditCard, Menu, RotateCcw, ExternalLink, Send,
 } from 'lucide-react';
 import { useJewelryStore, STAGE_ORDER, STAGE_LABELS, calculatePriceUSDWithRates } from '../../store/useJewelryStore';
 import { adminApi, type CustomOrderRequest, type CustomOrderStatus } from '../../services/api';
@@ -15,6 +15,8 @@ import { getPrimaryProductImage, getProductGalleryUrls, inspectImageUrl, resolve
 import type {
   Category,
   Order,
+  ReturnRequest,
+  ReturnStatus,
   AdminCategoryInput,
   JewelryProduct,
   ProductOption,
@@ -40,13 +42,14 @@ const ADMIN_SUCCESS = '#2D8A5A';
 const ADMIN_DANGER = '#CC2244';
 
 // ── Sidebar nav items ─────────────────────────────────────────
-type AdminTab = 'overview' | 'categories' | 'catalog' | 'pricing' | 'orders' | 'custom-orders' | 'cms';
+type AdminTab = 'overview' | 'categories' | 'catalog' | 'pricing' | 'orders' | 'returns' | 'custom-orders' | 'cms';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} /> },
   { id: 'categories', label: 'Categories', icon: <FolderTree size={15} /> },
   { id: 'catalog', label: 'Products', icon: <Package size={15} /> },
   { id: 'orders', label: 'Orders', icon: <Inbox size={15} /> },
+  { id: 'returns', label: 'Returns', icon: <RotateCcw size={15} /> },
   { id: 'custom-orders', label: 'Custom Orders', icon: <Sparkles size={15} /> },
   { id: 'cms', label: 'Storefront', icon: <Globe size={15} /> },
 ];
@@ -216,6 +219,24 @@ export default function AdminDashboardPage() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [customOrders, setCustomOrders] = useState<CustomOrderRequest[]>([]);
   const [customOrdersLoading, setCustomOrdersLoading] = useState(false);
+  const [returnsList, setReturnsList] = useState<ReturnRequest[]>([]);
+  const [returnsLoading, setReturnsLoading] = useState(false);
+
+  const loadReturns = async () => {
+    setReturnsLoading(true);
+    try {
+      const list = await adminApi.getReturns();
+      setReturnsList(Array.isArray(list) ? list : []);
+    } catch (err: any) {
+      if (err?.response?.status === 401) {
+        expireSession(true);
+        return;
+      }
+      setSyncError(extractErrorMsg(err, 'Could not load return requests from server.'));
+    } finally {
+      setReturnsLoading(false);
+    }
+  };
 
   const loadAdminOrders = async () => {
     setOrdersLoading(true);
@@ -265,13 +286,15 @@ export default function AdminDashboardPage() {
       adminApi.getProducts(),
       adminApi.getOrders(),
       adminApi.getCustomOrders().catch(() => [] as CustomOrderRequest[]),
+      adminApi.getReturns().catch(() => [] as ReturnRequest[]),
     ])
-      .then(([cats, prods, ords, customOrds]) => {
+      .then(([cats, prods, ords, customOrds, rets]) => {
         if (!mounted) return;
         if (Array.isArray(cats)) adminSetCategories(cats);
         if (Array.isArray(prods)) adminSetCatalog(prods);
         if (Array.isArray(ords)) setAdminOrders(ords);
         if (Array.isArray(customOrds)) setCustomOrders(customOrds);
+        if (Array.isArray(rets)) setReturnsList(rets);
       })
       .catch((err) => {
         if (!mounted) return;
@@ -285,6 +308,7 @@ export default function AdminDashboardPage() {
   }, [token, expireSession, adminSetCategories, adminSetCatalog]);
 
   const newCustomOrderCount = customOrders.filter((c) => c.status === 'NEW').length;
+  const openReturnsCount = returnsList.filter((r) => r.status === 'CONFIRMED' || r.status === 'REQUESTED').length;
 
   const selectTab = (tab: AdminTab) => {
     setActiveTab(tab);
@@ -373,6 +397,20 @@ export default function AdminDashboardPage() {
                   {newCustomOrderCount}
                 </span>
               )}
+              {item.id === 'returns' && openReturnsCount > 0 && (
+                <span
+                  style={{
+                    backgroundColor: ADMIN_CHAMPAGNE,
+                    color: ADMIN_BG,
+                    fontSize: '0.55rem',
+                    fontWeight: 700,
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                  }}
+                >
+                  {openReturnsCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -416,9 +454,22 @@ export default function AdminDashboardPage() {
                 orders={adminOrders}
                 loading={ordersLoading}
                 onRefresh={loadAdminOrders}
+                onOpenReturns={() => selectTab('returns')}
                 onOrderUpdated={(updated) =>
                   setAdminOrders((prev) =>
                     prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o))
+                  )
+                }
+              />
+            )}
+            {activeTab === 'returns' && (
+              <ReturnsManager
+                returns={returnsList}
+                loading={returnsLoading}
+                onRefresh={loadReturns}
+                onReturnUpdated={(updated) =>
+                  setReturnsList((prev) =>
+                    prev.map((r) => (r.id === updated.id ? updated : r))
                   )
                 }
               />
@@ -1120,6 +1171,7 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
       tags: product.tags,
       isNew: product.isNew,
       isBestseller: product.isBestseller,
+      isReturnable: Boolean(product.isReturnable),
       isActive: product.isActive,
     };
     try {
@@ -1127,6 +1179,17 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
       adminAddProduct(created);
     } catch (err) {
       setErrorBanner(extractErrorMsg(err, 'Failed to duplicate product'));
+    }
+  };
+
+  const handleToggleReturnable = async (product: JewelryProduct) => {
+    setErrorBanner(null);
+    const nextVal = !product.isReturnable;
+    try {
+      const updated = await adminApi.updateProduct(product.id, { isReturnable: nextVal });
+      adminUpdateProduct(product.id, updated);
+    } catch (err) {
+      setErrorBanner(extractErrorMsg(err, 'Failed to update return option'));
     }
   };
 
@@ -1229,9 +1292,9 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
 
       {/* Product Table (scrollable on narrow screens) */}
       <div className="overflow-x-auto" style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2 }}>
-        <div className="min-w-[700px]">
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr 1fr 1fr 1fr 110px', padding: '10px 20px', borderBottom: `1px solid ${ADMIN_BORDER}`, backgroundColor: ADMIN_PANEL }}>
-            {['Product', 'Category', 'Price / Labor', 'Type / Weight', 'Status', 'Actions'].map((h) => (
+        <div className="min-w-[820px]">
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.1fr 0.9fr 0.9fr 0.95fr 0.85fr 110px', padding: '10px 20px', borderBottom: `1px solid ${ADMIN_BORDER}`, backgroundColor: ADMIN_PANEL }}>
+            {['Product', 'Category', 'Price / Labor', 'Type / Weight', 'Returns', 'Status', 'Actions'].map((h) => (
               <span key={h} style={{ fontSize: '0.58rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: ADMIN_STONE }}>{h}</span>
             ))}
           </div>
@@ -1248,7 +1311,7 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
                 key={product.id}
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '2fr 1.2fr 1fr 1fr 1fr 110px',
+                  gridTemplateColumns: '2fr 1.1fr 0.9fr 0.9fr 0.95fr 0.85fr 110px',
                   padding: '12px 20px',
                   borderBottom: i < filtered.length - 1 ? `1px solid ${ADMIN_BORDER}` : 'none',
                   alignItems: 'center',
@@ -1275,6 +1338,28 @@ function CatalogManager({ onManageCategories }: { onManageCategories: () => void
                 <div style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>₹{Number(displayPrice).toLocaleString('en-IN')}</div>
                 <div style={{ fontSize: '0.66rem', color: ADMIN_STONE }}>
                   {isConfigurable ? `${product.metalWeightGrams}g · Config` : 'Standard'}
+                </div>
+                <div>
+                  <button
+                    onClick={() => handleToggleReturnable(product)}
+                    title="Click to toggle whether customers can return this product"
+                    style={{
+                      background: product.isReturnable ? 'rgba(45,138,90,0.14)' : 'rgba(255,255,255,0.03)',
+                      border: `1px solid ${product.isReturnable ? ADMIN_SUCCESS : ADMIN_BORDER}`,
+                      color: product.isReturnable ? '#68D391' : ADMIN_STONE,
+                      fontSize: '0.56rem',
+                      padding: '3px 8px',
+                      borderRadius: 2,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <RotateCcw size={10} />
+                    {product.isReturnable ? 'Returnable' : 'No Return'}
+                  </button>
                 </div>
                 <div>
                   <button
@@ -1401,6 +1486,7 @@ function ProductFormDrawer({
     tags: product?.tags ?? [],
     isNew: product?.isNew ?? false,
     isBestseller: product?.isBestseller ?? false,
+    isReturnable: Boolean(product?.isReturnable ?? false),
     isActive: product?.isActive ?? true,
   }));
 
@@ -1603,6 +1689,7 @@ function ProductFormDrawer({
       tags: parsedTags,
       isNew: Boolean(form.isNew),
       isBestseller: Boolean(form.isBestseller),
+      isReturnable: Boolean(form.isReturnable),
       isActive: form.isActive !== false,
       ...(isJewelryMode
         ? {
@@ -1999,6 +2086,12 @@ function ProductFormDrawer({
               <span style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>Active / Published</span>
             </label>
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '10px 12px', border: `1px solid ${form.isReturnable ? ADMIN_SUCCESS : ADMIN_BORDER}`, backgroundColor: form.isReturnable ? 'rgba(45,138,90,0.10)' : ADMIN_PANEL, borderRadius: 2, marginTop: 8 }}>
+            <input type="checkbox" checked={Boolean(form.isReturnable)} onChange={(e) => update('isReturnable', e.target.checked)} style={{ accentColor: ADMIN_SUCCESS }} />
+            <span style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>
+              <strong>Allow Return Option</strong> — Customers can request a return for this item (auto-emails 4–5 days pickup confirmation)
+            </span>
+          </label>
         </FormSection>
 
         {/* SKU Preview */}
@@ -2175,11 +2268,13 @@ function OrderPipelineManager({
   orders,
   loading,
   onRefresh,
+  onOpenReturns,
   onOrderUpdated,
 }: {
   orders: Order[];
   loading: boolean;
   onRefresh: () => Promise<void>;
+  onOpenReturns: () => void;
   onOrderUpdated: (updated: Partial<Order> & { id: string }) => void;
 }) {
   const { cancelOrder, refundOrder } = useJewelryStore();
@@ -2207,6 +2302,27 @@ function OrderPipelineManager({
   } | null>(null);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [sendingWa, setSendingWa] = useState(false);
+  const [togglingReturnIdx, setTogglingReturnIdx] = useState<number | null>(null);
+  const [customEmailSubject, setCustomEmailSubject] = useState('');
+  const [customEmailMessage, setCustomEmailMessage] = useState('');
+  const [sendingCustomEmail, setSendingCustomEmail] = useState(false);
+
+  const handleToggleOrderItemReturn = async (itemIndex: number, currentVal: boolean) => {
+    if (!order) return;
+    setTogglingReturnIdx(itemIndex);
+    setActionError(null);
+    try {
+      const updated = await adminApi.updateOrderReturnOptions(order.id, [
+        { itemIndex, isReturnable: !currentVal },
+      ]);
+      onOrderUpdated(updated);
+      showStatus(!currentVal ? '✓ Return option enabled for this item' : '✓ Return option disabled for this item');
+    } catch (err) {
+      setActionError(extractErrorMsg(err, 'Failed to update item return option.'));
+    } finally {
+      setTogglingReturnIdx(null);
+    }
+  };
 
   const refreshEmailStatus = () => {
     adminApi
@@ -2237,7 +2353,33 @@ function OrderPipelineManager({
 
   useEffect(() => {
     setTrackingDraft(order?.trackingNumber || '');
+    if (order) {
+      setCustomEmailSubject(`Update regarding your order ${order.orderNumber} | Heliora`);
+      setCustomEmailMessage('');
+    }
   }, [order?.id, order?.trackingNumber]);
+
+  const handleSendCustomOrderEmail = async () => {
+    if (!order) return;
+    if (!customEmailSubject.trim() || !customEmailMessage.trim()) {
+      setActionError('Please enter both an email subject and message before sending.');
+      return;
+    }
+    setSendingCustomEmail(true);
+    setActionError(null);
+    try {
+      const res = await adminApi.sendCustomerOrderEmail(order.id, {
+        subject: customEmailSubject.trim(),
+        message: customEmailMessage.trim(),
+      });
+      setCustomEmailMessage('');
+      showStatus(`✓ Custom email sent to ${res.recipient || 'customer'}`);
+    } catch (err) {
+      setActionError(extractErrorMsg(err, 'Could not send email to customer.'));
+    } finally {
+      setSendingCustomEmail(false);
+    }
+  };
 
   const showStatus = (msg: string) => {
     setActionError(null);
@@ -2391,6 +2533,11 @@ function OrderPipelineManager({
   const postalCode = addr.postalCode || addr.postcode || '—';
   const country = addr.country || '—';
   const fullAddress = [street, city, state, postalCode, country].filter((x) => x && x !== '—').join(', ');
+  const mapUrl =
+    addr.googleMapsUrl ||
+    (typeof addr.latitude === 'number' && typeof addr.longitude === 'number'
+      ? `https://www.google.com/maps?q=${addr.latitude},${addr.longitude}`
+      : null);
 
   return (
     <div>
@@ -2651,13 +2798,30 @@ function OrderPipelineManager({
                       Phone: {customerPhone}
                     </div>
                     {fullAddress && (
-                      <button
-                        type="button"
-                        onClick={() => navigator.clipboard?.writeText(`${customerName}\n${fullAddress}\nPhone: ${customerPhone}\nEmail: ${customerEmail}`)}
-                        style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem', marginTop: 8 }}
-                      >
-                        <Copy size={10} /> Copy Full Address
-                      </button>
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => navigator.clipboard?.writeText(`${customerName}\n${fullAddress}\nPhone: ${customerPhone}\nEmail: ${customerEmail}${mapUrl ? `\nMap: ${mapUrl}` : ''}`)}
+                          style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem' }}
+                        >
+                          <Copy size={10} /> Copy Full Address
+                        </button>
+                        {mapUrl && (
+                          <a
+                            href={mapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem', borderColor: ADMIN_SUCCESS, color: '#68D391', textDecoration: 'none' }}
+                          >
+                            <ExternalLink size={10} /> Open in Google Maps
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    {addr.mapAddress && (
+                      <div style={{ fontSize: '0.62rem', color: '#8FE0B0', paddingTop: 4 }}>
+                        📍 {addr.mapAddress}
+                      </div>
                     )}
                   </div>
                   {order.orderNotes && (
@@ -2670,7 +2834,18 @@ function OrderPipelineManager({
 
               {/* Order Items */}
               <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
-                <SectionTitle icon={<Package size={14} />}>Ordered Items ({order.items?.length || 0})</SectionTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SectionTitle icon={<Package size={14} />}>Ordered Items ({order.items?.length || 0})</SectionTitle>
+                  {Array.isArray(order.returnRequests) && order.returnRequests.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={onOpenReturns}
+                      style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem', borderColor: ADMIN_CHAMPAGNE, color: ADMIN_CHAMPAGNE }}
+                    >
+                      <RotateCcw size={10} /> View {order.returnRequests.length} Return(s)
+                    </button>
+                  )}
+                </div>
                 <div className="space-y-3 mt-4">
                   {(order.items ?? []).map((item, idx) => {
                     const selectedEntries = item.selectedOptions
@@ -2678,6 +2853,7 @@ function OrderPipelineManager({
                       : [];
                     const qty = Number(item.quantity || 1);
                     const unitPrice = Number(item.priceUSD || 0);
+                    const isItemReturnable = item.isReturnable === true;
                     return (
                       <div key={item.id || idx} style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, padding: 14, borderRadius: 2 }}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2689,8 +2865,35 @@ function OrderPipelineManager({
                               SKU: {item.sku || '—'} · Qty: {qty} · Unit: ₹{unitPrice.toLocaleString('en-IN')}
                             </div>
                           </div>
-                          <div style={{ fontSize: '0.78rem', color: '#F3F1EC', fontWeight: 600 }}>
-                            ₹{(unitPrice * qty).toLocaleString('en-IN')}
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <button
+                              type="button"
+                              disabled={togglingReturnIdx === idx}
+                              onClick={() => handleToggleOrderItemReturn(idx, isItemReturnable)}
+                              title="Grant or revoke return eligibility for this specific order item"
+                              style={{
+                                background: isItemReturnable ? 'rgba(45,138,90,0.16)' : 'rgba(255,255,255,0.03)',
+                                border: `1px solid ${isItemReturnable ? ADMIN_SUCCESS : ADMIN_BORDER}`,
+                                color: isItemReturnable ? '#68D391' : ADMIN_STONE,
+                                fontSize: '0.56rem',
+                                padding: '4px 9px',
+                                borderRadius: 2,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              <RotateCcw size={10} />
+                              {togglingReturnIdx === idx
+                                ? 'Updating...'
+                                : isItemReturnable
+                                  ? 'Return Allowed'
+                                  : 'Allow Return'}
+                            </button>
+                            <div style={{ fontSize: '0.78rem', color: '#F3F1EC', fontWeight: 600 }}>
+                              ₹{(unitPrice * qty).toLocaleString('en-IN')}
+                            </div>
                           </div>
                         </div>
                         {selectedEntries.length > 0 && (
@@ -2845,6 +3048,68 @@ function OrderPipelineManager({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Direct Admin-to-Customer Email Composer */}
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <SectionTitle icon={<Mail size={14} />}>Email Customer Directly</SectionTitle>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    {
+                      label: 'Return Option Enabled',
+                      subject: `Return Option Enabled for Order ${order.orderNumber} | Heliora`,
+                      message: `We have enabled the return option for your order ${order.orderNumber}. You can now visit My Orders on our website to submit a return request, and our delivery partner will contact you within 4 to 5 days.`,
+                    },
+                    {
+                      label: 'Order Shipped',
+                      subject: `Your Order ${order.orderNumber} Has Been Shipped | Heliora`,
+                      message: `Your order ${order.orderNumber} has been dispatched${trackingDraft ? ` (Tracking: ${trackingDraft})` : ''}. It should reach you shortly. Thank you for shopping with Heliora!`,
+                    },
+                    {
+                      label: 'Delivery Update',
+                      subject: `Delivery Update for Order ${order.orderNumber} | Heliora`,
+                      message: `Here is a quick update regarding the delivery of your order ${order.orderNumber}. Please reply to this email if you need any assistance.`,
+                    },
+                  ].map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => {
+                        setCustomEmailSubject(tpl.subject);
+                        setCustomEmailMessage(tpl.message);
+                      }}
+                      style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.55rem' }}
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+                <FormField label={`Subject (to ${customerEmail})`}>
+                  <input
+                    style={inputStyle}
+                    value={customEmailSubject}
+                    onChange={(e) => setCustomEmailSubject(e.target.value)}
+                  />
+                </FormField>
+                <FormField label="Message">
+                  <textarea
+                    rows={4}
+                    style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.5 }}
+                    value={customEmailMessage}
+                    onChange={(e) => setCustomEmailMessage(e.target.value)}
+                    placeholder="Type your message or update for the customer and click Send Email..."
+                  />
+                </FormField>
+                <div>
+                  <button
+                    type="button"
+                    style={btnPrimaryStyle}
+                    disabled={sendingCustomEmail}
+                    onClick={handleSendCustomOrderEmail}
+                  >
+                    <Send size={12} /> {sendingCustomEmail ? 'Sending...' : 'Send Email to Customer'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -3875,6 +4140,430 @@ function CustomOrdersManager({
               </div>
             </div>
           ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Module 8: Returns Manager & Update Email Composer
+// ─────────────────────────────────────────────────────────────
+const RETURN_STATUS_OPTIONS: ReturnStatus[] = [
+  'CONFIRMED',
+  'PICKUP_SCHEDULED',
+  'PICKED_UP',
+  'RECEIVED',
+  'REFUNDED',
+  'REJECTED',
+];
+
+const RETURN_STATUS_META: Record<ReturnStatus, { label: string; color: string }> = {
+  REQUESTED: { label: 'Requested', color: ADMIN_CHAMPAGNE },
+  CONFIRMED: { label: 'Confirmed', color: '#68D391' },
+  PICKUP_SCHEDULED: { label: 'Pickup Scheduled', color: '#6AC8E8' },
+  PICKED_UP: { label: 'Picked Up', color: '#E8B86A' },
+  RECEIVED: { label: 'Received', color: '#B794F4' },
+  REFUNDED: { label: 'Refunded', color: ADMIN_SUCCESS },
+  REJECTED: { label: 'Declined', color: ADMIN_DANGER },
+};
+
+function buildReturnTemplate(ret: ReturnRequest, status: ReturnStatus): { subject: string; message: string } {
+  const ref = ret.returnNumber;
+  const ord = ret.orderNumber || '';
+  switch (status) {
+    case 'CONFIRMED':
+      return {
+        subject: `Return Confirmed: ${ref} — Pickup Partner Will Contact You in 4–5 Days | Heliora`,
+        message: `Your return request ${ref} for order ${ord} has been confirmed. Our delivery partner will contact you in the next 4 to 5 days to arrange pickup. Please keep the item(s) unused and securely packed in their original packaging.`,
+      };
+    case 'PICKUP_SCHEDULED':
+      return {
+        subject: `Return Update: ${ref} — Pickup Scheduled | Heliora`,
+        message: `Good news! Pickup for your return request ${ref} (Order ${ord}) has been scheduled. Our delivery partner will reach out to you on your registered phone number before arriving. Please keep the package ready for handover.`,
+      };
+    case 'PICKED_UP':
+      return {
+        subject: `Return Update: ${ref} — Item Picked Up | Heliora`,
+        message: `Your return package for ${ref} (Order ${ord}) has been picked up by our delivery partner and is on its way back to our studio. We will notify you once it is received and inspected.`,
+      };
+    case 'RECEIVED':
+      return {
+        subject: `Return Update: ${ref} — Received at Studio | Heliora`,
+        message: `We have received your returned item(s) for ${ref} (Order ${ord}) at our studio. Our team is currently inspecting the package and will update you on your refund shortly.`,
+      };
+    case 'REFUNDED':
+      return {
+        subject: `Return Update: ${ref} — Refund Processed | Heliora`,
+        message: `Your return ${ref} (Order ${ord}) is complete and your refund has been processed. It should reflect in your original payment method within 5 to 7 business days.`,
+      };
+    case 'REJECTED':
+      return {
+        subject: `Return Update: ${ref} — Update Regarding Your Return | Heliora`,
+        message: `We reviewed your return request ${ref} for order ${ord}. Unfortunately, we are unable to approve this return at this time. Please reply to this email if you have any questions.`,
+      };
+    default:
+      return {
+        subject: `Return Update: ${ref} | Heliora`,
+        message: `Here is an update regarding your return request ${ref} for order ${ord}.`,
+      };
+  }
+}
+
+function ReturnsManager({
+  returns,
+  loading,
+  onRefresh,
+  onReturnUpdated,
+}: {
+  returns: ReturnRequest[];
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+  onReturnUpdated: (updated: ReturnRequest) => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(returns[0]?.id ?? null);
+  const [statusDraft, setStatusDraft] = useState<ReturnStatus>('CONFIRMED');
+  const [adminNotesDraft, setAdminNotesDraft] = useState('');
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailMessage, setEmailMessage] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId && returns.length > 0) setSelectedId(returns[0].id);
+  }, [returns, selectedId]);
+
+  const current = returns.find((r) => r.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (!current) return;
+    setStatusDraft(current.status);
+    setAdminNotesDraft(current.adminNotes || '');
+    const tpl = buildReturnTemplate(current, current.status);
+    setEmailSubject(tpl.subject);
+    setEmailMessage(tpl.message);
+    setFeedback(null);
+    setErrorMsg(null);
+  }, [current?.id]);
+
+  const applyTemplate = (status: ReturnStatus) => {
+    if (!current) return;
+    setStatusDraft(status);
+    const tpl = buildReturnTemplate(current, status);
+    setEmailSubject(tpl.subject);
+    setEmailMessage(tpl.message);
+  };
+
+  const handleSaveStatus = async () => {
+    if (!current) return;
+    setSavingStatus(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const res = await adminApi.updateReturn(current.id, {
+        status: statusDraft,
+        adminNotes: adminNotesDraft.trim() || null,
+      });
+      onReturnUpdated(res.returnRequest);
+      setFeedback('✓ Return status & notes saved');
+    } catch (err) {
+      setErrorMsg(extractErrorMsg(err, 'Could not update return request.'));
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
+  const handleSendUpdateEmail = async () => {
+    if (!current) return;
+    if (!emailSubject.trim() || !emailMessage.trim()) {
+      setErrorMsg('Please enter both an email subject and message.');
+      return;
+    }
+    setSendingEmail(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const res = await adminApi.sendReturnEmail(current.id, {
+        status: statusDraft,
+        adminNotes: adminNotesDraft.trim() || null,
+        subject: emailSubject.trim(),
+        message: emailMessage.trim(),
+      });
+      onReturnUpdated(res.returnRequest);
+      setFeedback(`✓ Update email sent to ${res.emailNotification?.recipient || 'customer'}`);
+    } catch (err) {
+      setErrorMsg(extractErrorMsg(err, 'Could not send return update email. Check SMTP settings.'));
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const addr = (current?.shippingAddress ?? {}) as Record<string, any>;
+  const customerName =
+    addr.fullName ||
+    addr.name ||
+    [current?.user?.firstName, current?.user?.lastName].filter(Boolean).join(' ') ||
+    'Customer';
+  const customerEmail = addr.email || current?.user?.email || 'Not provided';
+  const customerPhone = addr.phone || 'Not provided';
+  const fullAddress = [
+    addr.street || addr.line1,
+    addr.city,
+    addr.state,
+    addr.postalCode || addr.postcode,
+    addr.country,
+  ].filter(Boolean).join(', ');
+  const mapUrl =
+    addr.googleMapsUrl ||
+    (typeof addr.latitude === 'number' && typeof addr.longitude === 'number'
+      ? `https://www.google.com/maps?q=${addr.latitude},${addr.longitude}`
+      : null);
+
+  return (
+    <div>
+      <PageHeader title="Returns" subtitle="Manage customer return requests and email status updates">
+        <button style={btnSecondaryStyle} onClick={onRefresh} disabled={loading}>
+          <RefreshCw size={12} /> {loading ? 'Refreshing...' : 'Refresh Returns'}
+        </button>
+      </PageHeader>
+
+      {returns.length === 0 ? (
+        <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 48, textAlign: 'center', color: ADMIN_STONE, fontSize: '0.76rem' }}>
+          No return requests yet. Enable returns on any product (Products tab) or order item (Orders tab) to let customers submit returns.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
+          {/* Return List */}
+          <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, overflow: 'hidden', maxHeight: '78vh', overflowY: 'auto' }}>
+            <div style={{ padding: '12px 16px', borderBottom: `1px solid ${ADMIN_BORDER}` }}>
+              <span style={{ fontSize: '0.6rem', letterSpacing: '0.15em', textTransform: 'uppercase', color: ADMIN_STONE }}>
+                {returns.length} Return{returns.length === 1 ? '' : 's'}
+              </span>
+            </div>
+            {returns.map((r) => {
+              const meta = RETURN_STATUS_META[r.status] || { label: r.status, color: ADMIN_CHAMPAGNE };
+              const rAddr = (r.shippingAddress ?? {}) as Record<string, any>;
+              const rName = rAddr.fullName || rAddr.name || [r.user?.firstName, r.user?.lastName].filter(Boolean).join(' ') || r.user?.email || 'Customer';
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => setSelectedId(r.id)}
+                  style={{
+                    width: '100%',
+                    padding: '14px 16px',
+                    background: selectedId === r.id ? 'rgba(197,168,128,0.1)' : 'transparent',
+                    border: 'none',
+                    borderBottom: `1px solid ${ADMIN_BORDER}`,
+                    borderLeft: selectedId === r.id ? `2px solid ${ADMIN_CHAMPAGNE}` : '2px solid transparent',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span style={{ fontSize: '0.72rem', color: '#F3F1EC' }}>{r.returnNumber}</span>
+                    <span style={{ fontSize: '0.55rem', padding: '1px 6px', border: `1px solid ${meta.color}`, color: meta.color }}>
+                      {meta.label}
+                    </span>
+                  </div>
+                  <div className="truncate" style={{ fontSize: '0.64rem', color: '#C9C5BC' }}>{rName}</div>
+                  <div style={{ fontSize: '0.56rem', color: ADMIN_STONE, marginTop: 3 }}>
+                    Order {r.orderNumber || '—'} · {(r.items || []).length} item(s)
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detail + Email Composer */}
+          {current && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
+                <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
+                  <div>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.4rem', color: '#F3F1EC' }}>
+                      {current.returnNumber}
+                    </div>
+                    <div style={{ fontSize: '0.66rem', color: ADMIN_STONE }}>
+                      Order <strong style={{ color: ADMIN_CHAMPAGNE }}>{current.orderNumber || current.orderId}</strong> · Requested{' '}
+                      {new Date(current.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '0.62rem',
+                      padding: '4px 12px',
+                      border: `1px solid ${(RETURN_STATUS_META[current.status] || { color: ADMIN_CHAMPAGNE }).color}`,
+                      color: (RETURN_STATUS_META[current.status] || { color: ADMIN_CHAMPAGNE }).color,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.1em',
+                    }}
+                  >
+                    {(RETURN_STATUS_META[current.status] || { label: current.status }).label}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t" style={{ borderColor: ADMIN_BORDER, fontSize: '0.7rem' }}>
+                  <div className="space-y-1.5">
+                    <div style={{ ...labelStyle, marginBottom: 4 }}>Customer</div>
+                    <div style={{ color: '#F3F1EC', fontWeight: 600 }}>{customerName}</div>
+                    <div style={{ color: '#C9C5BC', wordBreak: 'break-all' }}>{customerEmail}</div>
+                    <div style={{ color: '#C9C5BC' }}>{customerPhone}</div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div style={{ ...labelStyle, marginBottom: 4 }}>Pickup Location</div>
+                    <div style={{ color: '#C9C5BC', lineHeight: 1.5 }}>{fullAddress || 'Not provided'}</div>
+                    {mapUrl && (
+                      <a
+                        href={mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ ...btnSecondaryStyle, padding: '4px 10px', fontSize: '0.56rem', borderColor: ADMIN_SUCCESS, color: '#68D391', textDecoration: 'none', marginTop: 4 }}
+                      >
+                        <ExternalLink size={10} /> Open Pickup in Google Maps
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t space-y-2" style={{ borderColor: ADMIN_BORDER }}>
+                  <div style={{ fontSize: '0.68rem', color: '#F3F1EC' }}>
+                    <span style={{ color: ADMIN_STONE }}>Reason: </span>{current.reason}
+                  </div>
+                  {current.notes && (
+                    <div style={{ fontSize: '0.66rem', color: '#C9C5BC' }}>
+                      <span style={{ color: ADMIN_STONE }}>Customer Notes: </span>{current.notes}
+                    </div>
+                  )}
+                  <div className="space-y-1.5 pt-2">
+                    <div style={labelStyle}>Items Being Returned</div>
+                    {(current.items || []).map((it, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2" style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, fontSize: '0.68rem' }}>
+                        <span style={{ color: '#F3F1EC' }}>{it.productName} × {it.quantity}</span>
+                        <span style={{ color: ADMIN_CHAMPAGNE }}>₹{(Number(it.priceUSD || 0) * Number(it.quantity || 1)).toLocaleString('en-IN')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Status & Send Return Update Email */}
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <SectionTitle icon={<Mail size={14} />}>Update Status &amp; Email Customer</SectionTitle>
+
+                {feedback && (
+                  <div style={{ padding: 10, backgroundColor: 'rgba(45,138,90,0.12)', border: `1px solid ${ADMIN_SUCCESS}`, color: '#8FE0B0', fontSize: '0.68rem' }}>
+                    {feedback}
+                  </div>
+                )}
+                {errorMsg && (
+                  <div style={{ padding: 10, backgroundColor: 'rgba(204,34,68,0.12)', border: `1px solid ${ADMIN_DANGER}`, color: '#FFB4C0', fontSize: '0.68rem' }}>
+                    {errorMsg}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <FormField label="Return Status">
+                    <select
+                      style={selectStyle}
+                      value={statusDraft}
+                      onChange={(e) => applyTemplate(e.target.value as ReturnStatus)}
+                    >
+                      {RETURN_STATUS_OPTIONS.map((st) => (
+                        <option key={st} value={st}>
+                          {RETURN_STATUS_META[st].label}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label="Internal Admin Notes">
+                    <input
+                      style={inputStyle}
+                      value={adminNotesDraft}
+                      onChange={(e) => setAdminNotesDraft(e.target.value)}
+                      placeholder="Courier AWB, pickup date, inspection note..."
+                    />
+                  </FormField>
+                </div>
+
+                <div>
+                  <div style={{ ...labelStyle, marginBottom: 6 }}>Quick Email Templates</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RETURN_STATUS_OPTIONS.map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => applyTemplate(st)}
+                        style={{
+                          ...btnSecondaryStyle,
+                          padding: '4px 10px',
+                          fontSize: '0.55rem',
+                          borderColor: statusDraft === st ? ADMIN_CHAMPAGNE : ADMIN_BORDER,
+                          color: statusDraft === st ? ADMIN_CHAMPAGNE : ADMIN_STONE,
+                        }}
+                      >
+                        {RETURN_STATUS_META[st].label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <FormField label={`Email Subject (to ${customerEmail})`}>
+                  <input
+                    style={inputStyle}
+                    value={emailSubject}
+                    onChange={(e) => setEmailSubject(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField label="Email Update Message">
+                  <textarea
+                    rows={4}
+                    style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.5 }}
+                    value={emailMessage}
+                    onChange={(e) => setEmailMessage(e.target.value)}
+                    placeholder="Write an update regarding pickup time, courier partner, refund status..."
+                  />
+                </FormField>
+
+                <div className="flex flex-wrap gap-3">
+                  <button style={btnPrimaryStyle} disabled={sendingEmail} onClick={handleSendUpdateEmail}>
+                    <Send size={12} /> {sendingEmail ? 'Sending Email...' : 'Save Status & Send Update Email'}
+                  </button>
+                  <button style={btnSecondaryStyle} disabled={savingStatus} onClick={handleSaveStatus}>
+                    <Save size={12} /> {savingStatus ? 'Saving...' : 'Save Status Only'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Email History Log */}
+              <div style={{ backgroundColor: ADMIN_SURFACE, border: `1px solid ${ADMIN_BORDER}`, borderRadius: 2, padding: 24 }}>
+                <SectionTitle icon={<ListChecks size={14} />}>Email History ({(current.emailLogs || []).length})</SectionTitle>
+                {(current.emailLogs || []).length === 0 ? (
+                  <p style={{ fontSize: '0.68rem', color: ADMIN_STONE, marginTop: 10 }}>No emails logged yet.</p>
+                ) : (
+                  <div className="space-y-2 mt-3">
+                    {(current.emailLogs || []).slice().reverse().map((log, i) => (
+                      <div key={i} style={{ backgroundColor: ADMIN_PANEL, border: `1px solid ${ADMIN_BORDER}`, padding: 12, fontSize: '0.65rem' }}>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <span style={{ color: log.sent ? '#68D391' : ADMIN_DANGER, fontWeight: 600 }}>
+                            {log.type} · {log.sent ? 'SENT' : 'FAILED'}
+                          </span>
+                          <span style={{ color: ADMIN_STONE }}>
+                            {new Date(log.sentAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}
+                          </span>
+                        </div>
+                        <div style={{ color: '#F3F1EC', marginBottom: 2 }}>{log.subject}</div>
+                        <div style={{ color: ADMIN_STONE }}>To: {log.recipient || '—'} · By: {log.sentBy || 'SYSTEM'}</div>
+                        {log.reason && <div style={{ color: '#FFB4C0', marginTop: 4 }}>{log.reason}</div>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

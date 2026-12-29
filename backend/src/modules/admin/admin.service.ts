@@ -1,4 +1,4 @@
-import { OrderStage, Prisma } from '@prisma/client';
+import { OrderStage, Prisma, ReturnStatus } from '@prisma/client';
 import { pricingCache } from '../../config/cache.js';
 import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -11,7 +11,13 @@ import {
   slugify
 } from '../catalog/category.utils.js';
 import { build8StageTimeline } from '../orders/orders.service.js';
-import { getEmailServiceStatus, sendOrderConfirmationEmail, sendTestEmail } from '../../utils/emailService.js';
+import {
+  getEmailServiceStatus,
+  sendCustomerOrderUpdateEmail,
+  sendOrderConfirmationEmail,
+  sendReturnUpdateEmail,
+  sendTestEmail
+} from '../../utils/emailService.js';
 import {
   getWhatsAppServiceStatus,
   sendOrderWhatsAppConfirmation,
@@ -61,7 +67,38 @@ function serializeAdminOrder(order: any) {
           createdAt: t.createdAt?.toISOString?.() ?? null,
           updatedAt: t.updatedAt?.toISOString?.() ?? null
         }))
+      : [],
+    returnRequests: Array.isArray(order.returnRequests)
+      ? order.returnRequests.map(serializeAdminReturnRequest)
       : []
+  };
+}
+
+function serializeAdminReturnRequest(r: any) {
+  return {
+    id: r.id,
+    returnNumber: r.returnNumber,
+    orderId: r.orderId,
+    orderNumber: r.order?.orderNumber ?? null,
+    currency: r.order?.currency ?? 'INR',
+    shippingAddress: r.order?.shippingAddress ?? null,
+    userId: r.userId,
+    user: r.user
+      ? {
+          id: r.user.id,
+          email: r.user.email,
+          firstName: r.user.firstName ?? null,
+          lastName: r.user.lastName ?? null
+        }
+      : null,
+    items: Array.isArray(r.items) ? r.items : [],
+    reason: r.reason,
+    notes: r.notes ?? null,
+    status: r.status,
+    adminNotes: r.adminNotes ?? null,
+    emailLogs: Array.isArray(r.emailLogs) ? r.emailLogs : [],
+    createdAt: r.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: r.updatedAt?.toISOString?.() ?? new Date().toISOString()
   };
 }
 
@@ -438,6 +475,7 @@ export const adminService = {
         tags: data.tags ?? [],
         isActive: data.isActive !== undefined ? data.isActive : true,
         isBestseller: data.isBestseller ?? false,
+        isReturnable: Boolean(data.isReturnable ?? false),
         isNew: data.isNew ?? false
       },
       include: { categoryRef: true }
@@ -541,6 +579,7 @@ export const adminService = {
         ...(data.tags !== undefined ? { tags: data.tags } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         ...(data.isBestseller !== undefined ? { isBestseller: data.isBestseller } : {}),
+        ...(data.isReturnable !== undefined ? { isReturnable: Boolean(data.isReturnable) } : {}),
         ...(data.isNew !== undefined ? { isNew: data.isNew } : {})
       },
       include: { categoryRef: true }
@@ -615,11 +654,219 @@ export const adminService = {
         },
         transactions: {
           orderBy: { createdAt: 'desc' }
+        },
+        returnRequests: {
+          orderBy: { createdAt: 'desc' }
         }
       },
       orderBy: { createdAt: 'desc' }
     });
     return orders.map(serializeAdminOrder);
+  },
+
+  async updateOrderItemReturnOptions(
+    orderId: string,
+    updates: { itemIndex?: number; itemId?: string; productId?: string; isReturnable: boolean }[]
+  ) {
+    const order = await prisma.order.findFirst({
+      where: { OR: [{ id: orderId }, { orderNumber: orderId }] }
+    });
+    if (!order) throw new ApiError(404, 'Order not found');
+
+    const currentItems = Array.isArray(order.items) ? [...(order.items as any[])] : [];
+    for (const u of updates) {
+      let idx = -1;
+      if (u.itemIndex !== undefined && u.itemIndex >= 0 && u.itemIndex < currentItems.length) {
+        idx = u.itemIndex;
+      } else if (u.itemId) {
+        idx = currentItems.findIndex((it) => it?.id === u.itemId);
+      } else if (u.productId) {
+        idx = currentItems.findIndex((it) => it?.productId === u.productId);
+      }
+      if (idx >= 0) {
+        currentItems[idx] = {
+          ...currentItems[idx],
+          isReturnable: Boolean(u.isReturnable)
+        };
+      }
+    }
+
+    const updated = await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        items: currentItems as unknown as Prisma.InputJsonValue
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            authorHandle: true,
+            membershipTier: true,
+            createdAt: true
+          }
+        },
+        transactions: { orderBy: { createdAt: 'desc' } },
+        returnRequests: { orderBy: { createdAt: 'desc' } }
+      }
+    });
+
+    return serializeAdminOrder(updated);
+  },
+
+  // ── Return Requests Management & Update Emails ─────────────
+  async getAllReturnRequests() {
+    const returns = await prisma.returnRequest.findMany({
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            currency: true,
+            shippingAddress: true
+          }
+        },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    return returns.map(serializeAdminReturnRequest);
+  },
+
+  async updateReturnRequest(
+    returnId: string,
+    payload: {
+      status?: string;
+      adminNotes?: string | null;
+      sendEmail?: boolean;
+      emailSubject?: string;
+      emailMessage?: string;
+    },
+    adminEmail?: string
+  ) {
+    const existing = await prisma.returnRequest.findFirst({
+      where: { OR: [{ id: returnId }, { returnNumber: returnId }] },
+      include: {
+        order: { select: { id: true, orderNumber: true, currency: true, shippingAddress: true } },
+        user: { select: { id: true, email: true, firstName: true, lastName: true } }
+      }
+    });
+    if (!existing) throw new ApiError(404, 'Return request not found');
+
+    const nextStatus = payload.status
+      ? (payload.status.toUpperCase() as ReturnStatus)
+      : existing.status;
+
+    const updated = await prisma.returnRequest.update({
+      where: { id: existing.id },
+      data: {
+        status: nextStatus,
+        ...(payload.adminNotes !== undefined ? { adminNotes: payload.adminNotes } : {})
+      },
+      include: {
+        order: { select: { id: true, orderNumber: true, currency: true, shippingAddress: true } },
+        user: { select: { id: true, email: true, firstName: true, lastName: true } }
+      }
+    });
+
+    if (payload.sendEmail && payload.emailSubject && payload.emailMessage) {
+      return this.sendReturnUpdateEmailToCustomer(
+        updated.id,
+        {
+          subject: payload.emailSubject,
+          message: payload.emailMessage
+        },
+        adminEmail
+      );
+    }
+
+    return {
+      returnRequest: serializeAdminReturnRequest(updated),
+      emailNotification: null
+    };
+  },
+
+  async sendReturnUpdateEmailToCustomer(
+    returnId: string,
+    payload: {
+      status?: string;
+      adminNotes?: string | null;
+      subject: string;
+      message: string;
+    },
+    adminEmail?: string
+  ) {
+    const existing = await prisma.returnRequest.findFirst({
+      where: { OR: [{ id: returnId }, { returnNumber: returnId }] },
+      include: {
+        order: { select: { id: true, orderNumber: true, currency: true, shippingAddress: true } },
+        user: { select: { id: true, email: true, firstName: true, lastName: true } }
+      }
+    });
+    if (!existing) throw new ApiError(404, 'Return request not found');
+
+    const nextStatus = payload.status
+      ? (payload.status.toUpperCase() as ReturnStatus)
+      : existing.status;
+
+    const addr = (existing.order?.shippingAddress ?? {}) as Record<string, any>;
+    const customerEmail = String(addr.email || existing.user?.email || '').trim();
+    const customerName =
+      String(addr.fullName || addr.name || '').trim() ||
+      [existing.user?.firstName, existing.user?.lastName].filter(Boolean).join(' ') ||
+      'Valued Customer';
+
+    const emailResult = await sendReturnUpdateEmail({
+      returnNumber: existing.returnNumber,
+      orderNumber: existing.order?.orderNumber || '',
+      status: nextStatus,
+      subject: payload.subject.trim(),
+      message: payload.message.trim(),
+      customerEmail,
+      customerName,
+      items: Array.isArray(existing.items) ? (existing.items as any[]) : [],
+      currency: existing.order?.currency || 'INR'
+    });
+
+    const prevLogs = Array.isArray(existing.emailLogs) ? (existing.emailLogs as any[]) : [];
+    const newLog = {
+      sentAt: new Date().toISOString(),
+      type: 'UPDATE',
+      status: nextStatus,
+      subject: payload.subject.trim(),
+      message: payload.message.trim(),
+      recipient: customerEmail || null,
+      sent: Boolean(emailResult.sent),
+      reason: emailResult.reason || null,
+      sentBy: adminEmail || 'ADMIN'
+    };
+
+    const updated = await prisma.returnRequest.update({
+      where: { id: existing.id },
+      data: {
+        status: nextStatus,
+        ...(payload.adminNotes !== undefined ? { adminNotes: payload.adminNotes } : {}),
+        emailLogs: [...prevLogs, newLog] as unknown as Prisma.InputJsonValue
+      },
+      include: {
+        order: { select: { id: true, orderNumber: true, currency: true, shippingAddress: true } },
+        user: { select: { id: true, email: true, firstName: true, lastName: true } }
+      }
+    });
+
+    return {
+      returnRequest: serializeAdminReturnRequest(updated),
+      emailNotification: emailResult
+    };
   },
 
   async updateOrderStage(orderId: string, targetStage: string, trackingNumber?: string) {
@@ -705,6 +952,31 @@ export const adminService = {
 
   getEmailStatus() {
     return getEmailServiceStatus();
+  },
+
+  async sendCustomOrderEmail(orderId: string, payload: { subject: string; message: string }) {
+    const order = await prisma.order.findFirst({
+      where: { OR: [{ id: orderId }, { orderNumber: orderId }] },
+      include: { user: true }
+    });
+    if (!order) throw new ApiError(404, 'Order not found');
+
+    const addr = (order.shippingAddress ?? {}) as Record<string, any>;
+    const customerEmail = String(addr.email || order.user?.email || '').trim();
+    const customerName =
+      String(addr.fullName || addr.name || '').trim() ||
+      [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') ||
+      'Valued Customer';
+
+    return sendCustomerOrderUpdateEmail({
+      orderNumber: order.orderNumber,
+      subject: payload.subject.trim(),
+      message: payload.message.trim(),
+      customerEmail,
+      customerName,
+      items: Array.isArray(order.items) ? (order.items as any[]) : [],
+      currency: order.currency || 'INR'
+    });
   },
 
   sendAdminTestEmail() {

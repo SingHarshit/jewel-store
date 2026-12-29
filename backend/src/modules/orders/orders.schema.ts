@@ -18,7 +18,19 @@ const shippingAddressSchema = z
     state: z.string().trim().min(2, 'State / Province is required').max(100),
     postalCode: z.string().trim().min(3, 'Postal code is required').max(20).optional(),
     postcode: z.string().trim().min(3, 'Postal code is required').max(20).optional(),
-    country: z.string().trim().min(2, 'Country is required').max(80)
+    country: z.string().trim().min(2, 'Country is required').max(80),
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    mapAddress: z.string().trim().max(500).optional(),
+    googleMapsUrl: z
+      .string()
+      .trim()
+      .max(1000)
+      .refine(
+        (v) => v === '' || /^https?:\/\/.+/i.test(v),
+        'Google Maps URL must start with http:// or https://'
+      )
+      .optional()
   })
   .superRefine((addr, ctx) => {
     if (!addr.fullName && !addr.name) {
@@ -40,6 +52,7 @@ const checkoutItemSchema = z.object({
   sku: z.string().trim().max(300).optional(),
   imageUrl: z.string().trim().max(4096).optional(),
   isConfigurable: z.boolean().optional(),
+  isReturnable: z.boolean().optional(),
   priceUSD: z.coerce.number().min(0).optional(),
   totalPrice: z.coerce.number().min(0).optional(),
   quantity: z.coerce.number().int('Quantity must be a whole number').min(1).max(100).default(1),
@@ -72,4 +85,20 @@ export const paymentFailedSchema = z.object({
   errorCode: z.string().trim().max(100).optional(),
   errorDescription: z.string().trim().max(500).optional(),
   metadata: z.any().optional()
+});
+
+export const createReturnRequestSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        itemIndex: z.coerce.number().int().min(0).optional(),
+        itemId: z.string().trim().optional(),
+        productId: z.string().trim().optional(),
+        quantity: z.coerce.number().int().min(1).max(100).optional()
+      })
+    )
+    .min(1, 'Please select at least one item to return')
+    .max(50),
+  reason: z.string().trim().min(3, 'Please select or enter a return reason').max(300),
+  notes: z.string().trim().max(1500).optional()
 });

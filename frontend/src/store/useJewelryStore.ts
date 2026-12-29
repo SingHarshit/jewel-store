@@ -388,6 +388,7 @@ export const useJewelryStore = create<JewelryStore>()(
           productSlug: product.slug,
           imageUrl: getPrimaryProductImage(product),
           isConfigurable,
+          isReturnable: Boolean(product.isReturnable),
           config,
           ...(hasSelectedOptions ? { selectedOptions: cleanedOptions } : {}),
           sku,

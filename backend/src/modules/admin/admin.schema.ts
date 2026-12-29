@@ -116,6 +116,7 @@ const productFieldsSchema = z.object({
   tags: z.array(z.string()).optional(),
   isActive: z.boolean().optional(),
   isBestseller: z.boolean().optional(),
+  isReturnable: z.boolean().optional(),
   isNew: z.boolean().optional()
 });
 
@@ -124,3 +125,46 @@ export const createProductSchema = productFieldsSchema.extend({
 });
 
 export const updateProductSchema = productFieldsSchema.partial();
+
+export const updateOrderReturnOptionsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        itemIndex: z.coerce.number().int().min(0).optional(),
+        itemId: z.string().trim().optional(),
+        productId: z.string().trim().optional(),
+        isReturnable: z.boolean()
+      })
+    )
+    .min(1, 'At least one item update is required')
+});
+
+export const returnStatusEnum = z.enum([
+  'REQUESTED',
+  'CONFIRMED',
+  'PICKUP_SCHEDULED',
+  'PICKED_UP',
+  'RECEIVED',
+  'REFUNDED',
+  'REJECTED'
+]);
+
+export const updateReturnRequestSchema = z.object({
+  status: returnStatusEnum.optional(),
+  adminNotes: z.string().trim().max(2000).nullable().optional(),
+  sendEmail: z.boolean().optional().default(false),
+  emailSubject: z.string().trim().max(200).optional(),
+  emailMessage: z.string().trim().max(4000).optional()
+});
+
+export const sendReturnEmailSchema = z.object({
+  status: returnStatusEnum.optional(),
+  adminNotes: z.string().trim().max(2000).nullable().optional(),
+  subject: z.string().trim().min(2, 'Email subject is required').max(200),
+  message: z.string().trim().min(5, 'Email message is required').max(4000)
+});
+
+export const sendOrderCustomEmailSchema = z.object({
+  subject: z.string().trim().min(2, 'Email subject is required').max(200),
+  message: z.string().trim().min(5, 'Email message is required').max(4000)
+});

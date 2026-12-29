@@ -15,6 +15,8 @@ import type {
   PricingRates,
   CmsSettings,
   VaultItem,
+  ReturnRequest,
+  ReturnStatus,
   CheckoutPayload,
   RazorpayVerificationPayload,
   PaymentFailurePayload,
@@ -47,6 +49,7 @@ declare global {
           }) => void) => void;
         };
       };
+      maps?: any;
     };
   }
 }
@@ -390,6 +393,21 @@ export const ordersApi = {
         (await client.post<{ success: boolean }>(`/orders/${orderId}/approve-cad`)).data,
       { success: true }
     ),
+
+  requestReturn: async (
+    orderId: string,
+    payload: {
+      items: { itemIndex?: number; itemId?: string; productId?: string; quantity?: number }[];
+      reason: string;
+      notes?: string;
+    }
+  ): Promise<{
+    returnRequest: ReturnRequest;
+    emailNotification?: { sent: boolean; customerEmailSent?: boolean; reason?: string };
+  }> => {
+    const res = await client.post(`/orders/${orderId}/returns`, payload);
+    return res.data;
+  },
 };
 
 // ---------------------------------------------------------------
@@ -497,6 +515,17 @@ export const cmsApi = {
     ),
 };
 
+export const appConfigApi = {
+  get: async (): Promise<{ googleMapsApiKey: string | null }> => {
+    try {
+      const res = await client.get<{ googleMapsApiKey: string | null }>('/config');
+      return { googleMapsApiKey: res.data?.googleMapsApiKey || null };
+    } catch {
+      return { googleMapsApiKey: null };
+    }
+  },
+};
+
 // ---------------------------------------------------------------
 // ADMIN API — typed REST methods with offline-only fallback
 // ---------------------------------------------------------------
@@ -577,6 +606,56 @@ export const adminApi = {
     return res.data;
   },
 
+  /** PATCH /api/v1/admin/orders/:id/return-options */
+  updateOrderReturnOptions: async (
+    orderId: string,
+    items: { itemIndex?: number; itemId?: string; productId?: string; isReturnable: boolean }[]
+  ): Promise<Order> => {
+    const res = await client.patch<Order>(`/admin/orders/${orderId}/return-options`, { items });
+    return res.data;
+  },
+
+  /** GET /api/v1/admin/returns */
+  getReturns: async (): Promise<ReturnRequest[]> => {
+    const res = await client.get<ReturnRequest[]>('/admin/returns');
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  /** PATCH /api/v1/admin/returns/:id */
+  updateReturn: async (
+    returnId: string,
+    payload: {
+      status?: ReturnStatus;
+      adminNotes?: string | null;
+      sendEmail?: boolean;
+      emailSubject?: string;
+      emailMessage?: string;
+    }
+  ): Promise<{
+    returnRequest: ReturnRequest;
+    emailNotification?: { sent: boolean; reason?: string } | null;
+  }> => {
+    const res = await client.patch(`/admin/returns/${returnId}`, payload);
+    return res.data;
+  },
+
+  /** POST /api/v1/admin/returns/:id/send-email */
+  sendReturnEmail: async (
+    returnId: string,
+    payload: {
+      status?: ReturnStatus;
+      adminNotes?: string | null;
+      subject: string;
+      message: string;
+    }
+  ): Promise<{
+    returnRequest: ReturnRequest;
+    emailNotification?: { sent: boolean; recipient?: string | null; reason?: string };
+  }> => {
+    const res = await client.post(`/admin/returns/${returnId}/send-email`, payload);
+    return res.data;
+  },
+
   /** POST /api/v1/admin/orders/:id/resend-email */
   resendOrderEmail: async (
     orderId: string
@@ -598,6 +677,15 @@ export const adminApi = {
       invoiceAttached?: boolean;
       reason?: string;
     }>(`/admin/orders/${orderId}/resend-email`);
+    return res.data;
+  },
+
+  /** POST /api/v1/admin/orders/:id/send-email */
+  sendCustomerOrderEmail: async (
+    orderId: string,
+    payload: { subject: string; message: string }
+  ): Promise<{ sent: boolean; recipient?: string | null; reason?: string }> => {
+    const res = await client.post(`/admin/orders/${orderId}/send-email`, payload);
     return res.data;
   },
 

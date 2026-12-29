@@ -7,7 +7,8 @@ import { ordersController } from './orders.controller.js';
 import {
   checkoutSchema,
   verifyPaymentSchema,
-  paymentFailedSchema
+  paymentFailedSchema,
+  createReturnRequestSchema
 } from './orders.schema.js';
 
 export const ordersRoutes = Router();
@@ -26,3 +27,4 @@ ordersRoutes.get('/:id', ordersController.getById);
 ordersRoutes.post('/:id/cancel', ordersController.cancel);
 ordersRoutes.post('/:id/refund', requireRole('admin'), ordersController.refund);
 ordersRoutes.post('/:id/approve-cad', ordersController.approveCad);
+ordersRoutes.post('/:id/returns', ordersRateLimit, validate(createReturnRequestSchema), ordersController.requestReturn);

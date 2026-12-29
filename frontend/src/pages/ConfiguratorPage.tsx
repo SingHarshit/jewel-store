@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import ProductImage from '../components/common/ProductImage';
 import PriceDisplay from '../components/common/PriceDisplay';
@@ -264,6 +265,21 @@ export default function ConfiguratorPage() {
                 : 'Currently out of stock'}
             </div>
           )}
+
+          {/* Return Eligibility Badge */}
+          <div
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium"
+            style={{
+              backgroundColor: product.isReturnable ? '#F0FBF4' : '#FAF9F6',
+              borderColor: product.isReturnable ? '#BCE5CC' : 'var(--color-hairline)',
+              color: product.isReturnable ? '#146C3B' : 'var(--color-stone)',
+            }}
+          >
+            <RotateCcw size={13} />
+            {product.isReturnable
+              ? 'Return option available — pickup partner contacts you in 4–5 days'
+              : 'Non-returnable item'}
+          </div>
 
           {/* Customer-Selectable Options */}
           {customOptions.length > 0 && (

@@ -130,6 +130,7 @@ export function serializeProduct(
     metalWeightGrams: Number(product.metalWeightGrams),
     availableCaratWeights: (product.availableCaratWeights ?? []).map((w) => Number(w)),
     customOptions: normalizeCustomOptions(product.customOptions),
+    isReturnable: Boolean(product.isReturnable),
     galleryImages,
     studioImageUrl: product.studioImageUrl ?? galleryImages[0] ?? null,
     lifestyleImageUrl: product.lifestyleImageUrl ?? galleryImages[1] ?? null,

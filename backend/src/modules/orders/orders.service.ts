@@ -1,10 +1,28 @@
 import crypto from 'node:crypto';
-import { OrderStage, OrderStatus, PaymentStatus, PaymentMethod } from '@prisma/client';
+import { OrderStage, OrderStatus, PaymentStatus, PaymentMethod, ReturnStatus, Prisma } from '@prisma/client';
 import { prisma } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { sendReturnConfirmationEmail } from '../../utils/emailService.js';
 import { paymentService } from './payment.service.js';
 import { normalizeCustomOptions } from '../catalog/category.utils.js';
+
+function serializeReturnRequest(r: any) {
+  return {
+    id: r.id,
+    returnNumber: r.returnNumber,
+    orderId: r.orderId,
+    userId: r.userId,
+    items: Array.isArray(r.items) ? r.items : [],
+    reason: r.reason,
+    notes: r.notes ?? null,
+    status: r.status,
+    adminNotes: r.adminNotes ?? null,
+    emailLogs: Array.isArray(r.emailLogs) ? r.emailLogs : [],
+    createdAt: r.createdAt?.toISOString?.() ?? new Date().toISOString(),
+    updatedAt: r.updatedAt?.toISOString?.() ?? new Date().toISOString()
+  };
+}
 
 export function build8StageTimeline(
   currentStage: OrderStage,
@@ -42,6 +60,9 @@ export const ordersService = {
       include: {
         transactions: {
           orderBy: { createdAt: 'desc' }
+        },
+        returnRequests: {
+          orderBy: { createdAt: 'desc' }
         }
       }
     });
@@ -72,7 +93,8 @@ export const ordersService = {
       trackingNumber: o.trackingNumber,
       cadRenderApproved: o.cadRenderApproved,
       cadRenderUrl: o.cadRenderUrl,
-      transactions: o.transactions
+      transactions: o.transactions,
+      returnRequests: (o.returnRequests || []).map(serializeReturnRequest)
     }));
   },
 
@@ -84,6 +106,9 @@ export const ordersService = {
       },
       include: {
         transactions: {
+          orderBy: { createdAt: 'desc' }
+        },
+        returnRequests: {
           orderBy: { createdAt: 'desc' }
         }
       }
@@ -119,7 +144,8 @@ export const ordersService = {
       trackingNumber: order.trackingNumber,
       cadRenderApproved: order.cadRenderApproved,
       cadRenderUrl: order.cadRenderUrl,
-      transactions: order.transactions
+      transactions: order.transactions,
+      returnRequests: (order.returnRequests || []).map(serializeReturnRequest)
     };
   },
 
@@ -161,6 +187,7 @@ export const ordersService = {
               name: true,
               customOptions: true,
               isConfigurable: true,
+              isReturnable: true,
               price: true,
               baseCraftsmanshipFee: true
             }
@@ -218,6 +245,7 @@ export const ordersService = {
       return {
         ...item,
         productName: item.productName || matched?.name || item.productId,
+        isReturnable: Boolean(matched?.isReturnable ?? false),
         quantity: safeQty,
         priceUSD: authoritativePrice,
         ...(Object.keys(selectedOptions).length > 0 ? { selectedOptions } : {})
@@ -452,6 +480,175 @@ export const ordersService = {
         cadRenderApproved: updated.cadRenderApproved,
         stages: updated.stages
       }
+    };
+  },
+
+  /**
+   * Customer submits a return request for one or more returnable items on an order.
+   * Immediately confirms the return and emails the customer (4-5 days pickup notice) & store admin.
+   */
+  async createReturnRequest(
+    orderId: string,
+    userId: string,
+    payload: {
+      items: { itemIndex?: number; itemId?: string; productId?: string; quantity?: number }[];
+      reason: string;
+      notes?: string;
+    }
+  ) {
+    const order = await prisma.order.findFirst({
+      where: {
+        OR: [{ id: orderId }, { orderNumber: orderId }],
+        userId
+      },
+      include: {
+        user: true,
+        returnRequests: true
+      }
+    });
+
+    if (!order) {
+      throw new ApiError(404, 'Order not found');
+    }
+
+    if (order.orderStatus === OrderStatus.CANCELLED) {
+      throw new ApiError(400, 'Cancelled orders cannot be returned');
+    }
+
+    if (order.orderStatus === OrderStatus.PENDING_PAYMENT || order.paymentStatus !== PaymentStatus.CAPTURED) {
+      throw new ApiError(400, 'Only paid orders are eligible for returns');
+    }
+
+    const orderItems = Array.isArray(order.items) ? (order.items as any[]) : [];
+    if (orderItems.length === 0) {
+      throw new ApiError(400, 'This order has no items to return');
+    }
+
+    // Track items already part of a non-rejected return request
+    const alreadyReturnedKeys = new Set<string>();
+    for (const rr of order.returnRequests) {
+      if (rr.status === ReturnStatus.REJECTED) continue;
+      const rrItems = Array.isArray(rr.items) ? (rr.items as any[]) : [];
+      for (const it of rrItems) {
+        if (it.itemIndex !== undefined) alreadyReturnedKeys.add(`idx:${it.itemIndex}`);
+        if (it.itemId) alreadyReturnedKeys.add(`id:${it.itemId}`);
+      }
+    }
+
+    // Match requested items strictly against order items & return eligibility
+    const matchedReturnItems: any[] = [];
+    const seenIndices = new Set<number>();
+
+    for (const reqItem of payload.items) {
+      let matchedIndex = -1;
+      if (reqItem.itemIndex !== undefined && reqItem.itemIndex >= 0 && reqItem.itemIndex < orderItems.length) {
+        matchedIndex = reqItem.itemIndex;
+      } else if (reqItem.itemId) {
+        matchedIndex = orderItems.findIndex((oi) => oi?.id === reqItem.itemId);
+      } else if (reqItem.productId) {
+        matchedIndex = orderItems.findIndex((oi) => oi?.productId === reqItem.productId);
+      }
+
+      if (matchedIndex < 0) {
+        throw new ApiError(400, 'One or more selected items could not be found in this order');
+      }
+      if (seenIndices.has(matchedIndex)) continue;
+      seenIndices.add(matchedIndex);
+
+      const orderItem = orderItems[matchedIndex];
+      const itemId = orderItem?.id ? String(orderItem.id) : undefined;
+
+      if (alreadyReturnedKeys.has(`idx:${matchedIndex}`) || (itemId && alreadyReturnedKeys.has(`id:${itemId}`))) {
+        throw new ApiError(
+          400,
+          `A return request already exists for "${orderItem?.productName || orderItem?.sku || 'this item'}"`
+        );
+      }
+
+      if (orderItem?.isReturnable !== true) {
+        throw new ApiError(
+          400,
+          `"${orderItem?.productName || orderItem?.sku || 'This item'}" is not eligible for return`
+        );
+      }
+
+      const maxQty = Math.max(1, Number(orderItem?.quantity || 1));
+      const requestedQty = reqItem.quantity ? Math.min(maxQty, Math.max(1, Number(reqItem.quantity))) : maxQty;
+
+      matchedReturnItems.push({
+        itemIndex: matchedIndex,
+        ...(itemId ? { itemId } : {}),
+        productId: orderItem?.productId || '',
+        productName: orderItem?.productName || orderItem?.sku || 'Item',
+        sku: orderItem?.sku || '',
+        quantity: requestedQty,
+        priceUSD: Number(orderItem?.priceUSD ?? orderItem?.unitPrice ?? 0),
+        selectedOptions: orderItem?.selectedOptions || undefined
+      });
+    }
+
+    if (matchedReturnItems.length === 0) {
+      throw new ApiError(400, 'Please select at least one returnable item');
+    }
+
+    const randomCode = `${crypto.randomInt(1000, 9999)}${crypto.randomBytes(1).toString('hex').toUpperCase()}`;
+    const returnNumber = `RET-${new Date().getFullYear()}-${randomCode}`;
+
+    const created = await prisma.returnRequest.create({
+      data: {
+        returnNumber,
+        orderId: order.id,
+        userId,
+        items: matchedReturnItems as unknown as Prisma.InputJsonValue,
+        reason: payload.reason.trim(),
+        notes: payload.notes?.trim() || null,
+        status: ReturnStatus.CONFIRMED,
+        emailLogs: [] as unknown as Prisma.InputJsonValue
+      }
+    });
+
+    const emailResult = await sendReturnConfirmationEmail({
+      returnNumber: created.returnNumber,
+      orderNumber: order.orderNumber,
+      currency: order.currency,
+      status: created.status,
+      reason: created.reason,
+      notes: created.notes,
+      requestedAt: created.createdAt.toISOString(),
+      items: matchedReturnItems,
+      customer: order.user
+        ? {
+            id: order.user.id,
+            email: order.user.email,
+            firstName: order.user.firstName,
+            lastName: order.user.lastName
+          }
+        : null,
+      shippingAddress: (order.shippingAddress as Record<string, any>) ?? {}
+    });
+
+    const logEntry = {
+      sentAt: new Date().toISOString(),
+      type: 'CONFIRMATION',
+      subject: `Return Confirmed: ${created.returnNumber} — Pickup Partner Will Contact You in 4–5 Days`,
+      message: 'Automatic return confirmation email stating the delivery partner will contact the customer within 4 to 5 days.',
+      recipient: emailResult.recipient || order.user?.email || null,
+      sent: Boolean(emailResult.customerEmailSent),
+      storeEmailSent: Boolean(emailResult.storeEmailSent),
+      reason: emailResult.reason || null,
+      sentBy: 'SYSTEM'
+    };
+
+    const updated = await prisma.returnRequest.update({
+      where: { id: created.id },
+      data: {
+        emailLogs: [logEntry] as unknown as Prisma.InputJsonValue
+      }
+    });
+
+    return {
+      returnRequest: serializeReturnRequest(updated),
+      emailNotification: emailResult
     };
   }
 };

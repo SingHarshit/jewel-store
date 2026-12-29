@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from './config/db.js';
+import { env } from './config/env.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { adminService } from './modules/admin/admin.service.js';
 import { adminUploadsController } from './modules/admin/admin.uploads.controller.js';
@@ -37,6 +38,13 @@ routes.get(
     res.status(200).json(cms);
   })
 );
+
+// ── Public Runtime Config (never exposes secrets) ────────────
+routes.get('/config', (_req, res) => {
+  res.status(200).json({
+    googleMapsApiKey: env.GOOGLE_MAPS_API_KEY?.trim() || null
+  });
+});
 
 // ── Public Uploaded Images ───────────────────────────────────
 routes.get('/uploads/:id', adminUploadsController.getById);

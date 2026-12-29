@@ -44,6 +44,16 @@ enum PaymentMethod {
   BNPL_INSTALLMENTS
 }
 
+enum ReturnStatus {
+  REQUESTED
+  CONFIRMED
+  PICKUP_SCHEDULED
+  PICKED_UP
+  RECEIVED
+  REFUNDED
+  REJECTED
+}
+
 model User {
   id                    String        @id @default(cuid())
   email                 String        @unique
@@ -64,6 +74,7 @@ model User {
   designs               SavedDesign[]
   orders                Order[]
   vaultItems            VaultItem[]
+  returnRequests        ReturnRequest[]
 
   @@map("users")
 }
@@ -120,6 +131,7 @@ model BaseProduct {
   tags                  String[]      @default([])
   isNew                 Boolean       @default(false)
   isBestseller          Boolean       @default(false)
+  isReturnable          Boolean       @default(false)
   isActive              Boolean       @default(true)
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
@@ -194,6 +206,7 @@ model Order {
   user                    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   vaultItems              VaultItem[]
   transactions            PaymentTransaction[]
+  returnRequests          ReturnRequest[]
 
   @@map("orders")
 }
@@ -291,4 +304,28 @@ model CustomOrderRequest {
   @@index([status])
   @@index([createdAt])
   @@map("custom_order_requests")
+}
+
+model ReturnRequest {
+  id           String       @id @default(cuid())
+  returnNumber String       @unique
+  orderId      String
+  userId       String
+  items        Json         // Returned order item snapshots
+  reason       String
+  notes        String?
+  status       ReturnStatus @default(CONFIRMED)
+  adminNotes   String?
+  emailLogs    Json?        // Array of sent email records
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("return_requests")
 }
