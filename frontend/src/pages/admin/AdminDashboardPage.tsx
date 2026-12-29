@@ -460,6 +460,10 @@ export default function AdminDashboardPage() {
                     prev.map((o) => (o.id === updated.id ? { ...o, ...updated } : o))
                   )
                 }
+                onOrderDeleted={(id) => {
+                  setAdminOrders((prev) => prev.filter((o) => o.id !== id));
+                  setReturnsList((prev) => prev.filter((r) => r.orderId !== id));
+                }}
               />
             )}
             {activeTab === 'returns' && (
@@ -2270,12 +2274,14 @@ function OrderPipelineManager({
   onRefresh,
   onOpenReturns,
   onOrderUpdated,
+  onOrderDeleted,
 }: {
   orders: Order[];
   loading: boolean;
   onRefresh: () => Promise<void>;
   onOpenReturns: () => void;
   onOrderUpdated: (updated: Partial<Order> & { id: string }) => void;
+  onOrderDeleted: (id: string) => void;
 }) {
   const { cancelOrder, refundOrder } = useJewelryStore();
   const [selectedOrder, setSelectedOrder] = useState<string | null>(orders[0]?.id ?? null);
@@ -2516,6 +2522,35 @@ function OrderPipelineManager({
     } else {
       setActionStatus(null);
       setActionError('Cancellation failed.');
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!order) return;
+    if (order.orderStatus !== 'CANCELLED') {
+      setActionError('Only cancelled orders can be deleted.');
+      return;
+    }
+    if (
+      !window.confirm(
+        `Permanently delete cancelled order ${order.orderNumber}?\nThis also removes its payment transaction log and any linked return requests. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setActionStatus('Deleting order...');
+    setActionError(null);
+    try {
+      const deletedId = order.id;
+      const deletedNum = order.orderNumber;
+      await adminApi.deleteOrder(deletedId);
+      const remaining = orders.filter((o) => o.id !== deletedId);
+      setSelectedOrder(remaining[0]?.id ?? null);
+      onOrderDeleted(deletedId);
+      showStatus(`✓ Order ${deletedNum} deleted`);
+    } catch (err) {
+      setActionStatus(null);
+      setActionError(extractErrorMsg(err, 'Could not delete order.'));
     }
   };
 
@@ -2999,9 +3034,22 @@ function OrderPipelineManager({
                       Issue Refund via Razorpay
                     </button>
                   )}
-                  {order.orderStatus !== 'CANCELLED' && (
+                  {order.orderStatus !== 'CANCELLED' ? (
                     <button onClick={handleCancel} style={{ ...btnSecondaryStyle, padding: '8px 14px', fontSize: '0.62rem', borderColor: ADMIN_DANGER, color: ADMIN_DANGER }}>
                       Cancel Order
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleDeleteOrder}
+                      style={{
+                        ...btnPrimaryStyle,
+                        padding: '8px 14px',
+                        fontSize: '0.62rem',
+                        backgroundColor: ADMIN_DANGER,
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      <Trash2 size={12} /> Delete Cancelled Order
                     </button>
                   )}
                 </div>

@@ -1,4 +1,4 @@
-import { OrderStage, Prisma, ReturnStatus } from '@prisma/client';
+import { OrderStage, OrderStatus, Prisma, ReturnStatus } from '@prisma/client';
 import { pricingCache } from '../../config/cache.js';
 import { prisma } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -909,6 +909,27 @@ export const adminService = {
       ...serializeAdminOrder(updated),
       // Keep uppercase enum compatibility for existing E2E assertion
       currentStage: updated.currentStage
+    };
+  },
+
+  async deleteOrder(orderId: string) {
+    const order = await prisma.order.findFirst({
+      where: { OR: [{ id: orderId }, { orderNumber: orderId }] }
+    });
+    if (!order) throw new ApiError(404, 'Order not found');
+
+    if (order.orderStatus !== OrderStatus.CANCELLED) {
+      throw new ApiError(
+        400,
+        'Only cancelled orders can be deleted. Cancel the order first before deleting.'
+      );
+    }
+
+    await prisma.order.delete({ where: { id: order.id } });
+    return {
+      deleted: true,
+      id: order.id,
+      orderNumber: order.orderNumber
     };
   },
 

@@ -61,6 +61,7 @@ adminRoutes.post(
   adminOrdersController.sendCustomOrderEmail
 );
 adminRoutes.post('/orders/:id/resend-whatsapp', adminOrdersController.resendWhatsApp);
+adminRoutes.delete('/orders/:id', adminOrdersController.delete);
 
 // Returns Management & Update Emails
 adminRoutes.get('/returns', adminOrdersController.getAllReturns);

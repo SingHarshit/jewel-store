@@ -656,6 +656,14 @@ export const adminApi = {
     return res.data;
   },
 
+  /** DELETE /api/v1/admin/orders/:id (cancelled orders only) */
+  deleteOrder: async (
+    orderId: string
+  ): Promise<{ deleted: boolean; id: string; orderNumber: string }> => {
+    const res = await client.delete(`/admin/orders/${orderId}`);
+    return res.data;
+  },
+
   /** POST /api/v1/admin/orders/:id/resend-email */
   resendOrderEmail: async (
     orderId: string

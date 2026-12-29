@@ -119,5 +119,11 @@ export const adminOrdersController = {
         error: { message: result.reason || 'Could not send customer email' }
       });
     }
+  }),
+
+  delete: asyncHandler(async (req, res) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const result = await adminService.deleteOrder(id);
+    res.status(200).json(result);
   })
 };
