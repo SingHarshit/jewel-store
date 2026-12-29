@@ -472,12 +472,10 @@ export default function CheckoutModal() {
                       </div>
                     </div>
 
-                    <div className="mt-5">
-                      <GoogleMapLocationPicker
-                        value={mapLocation}
-                        onChange={handleMapLocationChange}
-                      />
-                    </div>
+                    <GoogleMapLocationPicker
+                      value={mapLocation}
+                      onChange={handleMapLocationChange}
+                    />
                   </div>
 
                   {/* Section: Order Notes */}
